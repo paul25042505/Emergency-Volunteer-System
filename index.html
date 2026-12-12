@@ -2824,18 +2824,22 @@ function _dlCSV(content, filename) {
             </div>
           </div>
           <!-- KPI strip -->
-          <div id="statsOverview" style="display:grid;grid-template-columns:1fr 1fr 1fr;background:rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;">
+          <div id="statsOverview" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;background:rgba(255,255,255,0.08);border-radius:14px;overflow:hidden;">
             <div style="padding:12px 4px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
-              <div style="font-size:1.75rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsTotal">—</div>
-              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.08em;margin-top:4px;">協勤案件</div>
+              <div style="font-size:1.4rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsTotal">—</div>
+              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.02em;margin-top:4px;">協勤案件</div>
             </div>
             <div style="padding:12px 4px 10px;text-align:center;border-left:1px solid rgba(255,255,255,0.12);border-right:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
-              <div style="font-size:1.75rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsMemCount">—</div>
-              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.08em;margin-top:4px;">協勤人數</div>
+              <div style="font-size:1.4rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsMemCount">—</div>
+              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.02em;margin-top:4px;">協勤人數</div>
+            </div>
+            <div style="padding:12px 4px 10px;text-align:center;border-right:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
+              <div style="font-size:1.4rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsTotalHours">—</div>
+              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.02em;margin-top:4px;">協勤時數(h)</div>
             </div>
             <div style="padding:12px 4px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
-              <div style="font-size:1.75rem;font-weight:900;color:white;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsTotalHours">—</div>
-              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.08em;margin-top:4px;">總時數(h)</div>
+              <div style="font-size:1.4rem;font-weight:900;color:#c4b5fd;line-height:1;font-family:'Noto Serif TC',serif;flex:1;display:flex;align-items:center;" id="statsPubHours">—</div>
+              <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.02em;margin-top:4px;">公差時數(h)</div>
             </div>
           </div>
         </div>
@@ -12820,6 +12824,9 @@ function initStatsPage() {
   loadStats();
 }
 
+// 簽到退紀錄是否為公差（其餘一律視為協勤）
+function _isPubDuty(r) { return (r.dutyType || '協勤') === '公差'; }
+
 async function loadStats() {
   const year  = document.getElementById('statsYear').value;
   const month = document.getElementById('statsMonth').value;
@@ -12857,32 +12864,37 @@ async function loadStats() {
     monthAtt.forEach(r => {
       const nm = r.memberName||'';
       if (!nm) return;
-      if (!map[nm]) map[nm] = { name: nm, unit: memberUnitMap[nm]||r.unit||'', count:0, hours:0, service:0 };
-      map[nm].count   += 1;
-      map[nm].hours   += parseFloat(r.hours)||0;
+      if (!map[nm]) map[nm] = { name: nm, unit: memberUnitMap[nm]||r.unit||'', count:0, hours:0, pubCount:0, pubHours:0, service:0 };
+      const h = parseFloat(r.hours)||0;
+      if (_isPubDuty(r)) { map[nm].pubCount += 1; map[nm].pubHours += h; }
+      else               { map[nm].count    += 1; map[nm].hours    += h; }
       map[nm].service += parseInt(r.service)||0;
     });
 
     // 也納入無協勤紀錄的分隊成員（顯示 0），讓排行榜列出全分隊
     members.filter(m => m.title !== '分隊承辦人').forEach(m => {
       if (filterUnit && (m.unit||'') !== filterUnit) return;
-      if (!map[m.name]) map[m.name] = { name: m.name, unit: m.unit||'', count:0, hours:0, service:0 };
+      if (!map[m.name]) map[m.name] = { name: m.name, unit: m.unit||'', count:0, hours:0, pubCount:0, pubHours:0, service:0 };
     });
 
     // 排行榜僅顯示目前在隊成員，已退隊（從成員名單刪除）者不再列出
     const currentNames = new Set(members.map(m=>m.name));
-    const rows = Object.values(map).filter(r=>currentNames.has(r.name)).sort((a,b)=>b.hours!==a.hours?b.hours-a.hours:b.count-a.count);
+    // 排行榜依「協勤時數」排序（公差另外顯示，不加總）
+    const rows = Object.values(map).filter(r=>currentNames.has(r.name)).sort((a,b)=>b.hours!==a.hours?b.hours-a.hours:(b.count!==a.count?b.count-a.count:b.pubHours-a.pubHours));
     const totalCount = rows.reduce((s,r)=>s+r.count,0);
     document.getElementById('statsMemCount').textContent = rows.filter(r=>r.count>0).length;
+    const _fmtH = h => h%1===0 ? h : h.toFixed(1);
     const totalHours = rows.reduce((s,r)=>s+r.hours,0);
-    document.getElementById('statsTotalHours').textContent = totalHours%1===0?totalHours:totalHours.toFixed(1);
+    const totalPubHours = rows.reduce((s,r)=>s+r.pubHours,0);
+    document.getElementById('statsTotalHours').textContent = _fmtH(totalHours);
+    const _pubEl = document.getElementById('statsPubHours'); if (_pubEl) _pubEl.textContent = _fmtH(totalPubHours);
 
     document.getElementById('statsTableTitle').textContent = `${year} 年 ${month} 月協勤排行榜${filterUnit?' — '+filterUnit:''}`;
 
     const MIN_MONTHLY_HOURS = 12;
     const subEl = document.getElementById('statsTableSub');
     if (subEl) {
-      subEl.textContent = '依時數排序';
+      subEl.textContent = '依協勤時數排序・公差另計';
       subEl.style.color = '';
     }
 
@@ -12904,17 +12916,19 @@ async function loadStats() {
       const nm = r.memberName||''; if (!nm) return;
       const mIdx = parseInt((r.date||'').slice(5,7), 10);
       if (!mIdx) return;
-      if (!monthlyMap[nm]) monthlyMap[nm] = { name: nm, title: '', months: Array(12).fill(0) };
-      monthlyMap[nm].months[mIdx-1] += parseFloat(r.hours)||0;
+      if (!monthlyMap[nm]) monthlyMap[nm] = { name: nm, title: '', months: Array(12).fill(0), coop: Array(12).fill(0), pub: Array(12).fill(0) };
+      const h = parseFloat(r.hours)||0;
+      monthlyMap[nm].months[mIdx-1] += h; // 協勤+公差合計（達標判斷沿用原規則）
+      monthlyMap[nm][_isPubDuty(r) ? 'pub' : 'coop'][mIdx-1] += h;
     });
     members.filter(m => m.title !== '分隊承辦人').forEach(m => {
       if (filterUnit && (m.unit||'') !== filterUnit) return;
-      if (!monthlyMap[m.name]) monthlyMap[m.name] = { name: m.name, title: m.title||'', months: Array(12).fill(0) };
+      if (!monthlyMap[m.name]) monthlyMap[m.name] = { name: m.name, title: m.title||'', months: Array(12).fill(0), coop: Array(12).fill(0), pub: Array(12).fill(0) };
       else monthlyMap[m.name].title = m.title || '';
     });
     const DETAIL_TITLE_ORDER = ['分隊長','副分隊長','幹事','助理幹事','第一小隊小隊長','第一小隊隊員','第二小隊小隊長','第二小隊隊員','第三小隊小隊長','第三小隊隊員','小隊長','隊員'];
     const detailRows = Object.values(monthlyMap)
-      .map(r => ({ ...r, total: r.months.reduce((s,h)=>s+h,0) }))
+      .map(r => ({ ...r, total: r.months.reduce((s,h)=>s+h,0), coopTotal: r.coop.reduce((s,h)=>s+h,0), pubTotal: r.pub.reduce((s,h)=>s+h,0) }))
       .sort((a,b) => {
         const ai = DETAIL_TITLE_ORDER.indexOf(a.title), bi = DETAIL_TITLE_ORDER.indexOf(b.title);
         const aRank = ai === -1 ? DETAIL_TITLE_ORDER.length : ai;
@@ -12961,8 +12975,9 @@ async function loadStats() {
           <div style="height:4px;background:#f0f0f0;border-radius:2px;"><div style="height:4px;background:${isMe?'#f0a030':'var(--red)'};border-radius:2px;width:${pct}%;transition:width 0.4s;"></div></div>
         </div>
         <div style="text-align:right;flex-shrink:0;">
-          <div style="font-size:1.05rem;font-weight:800;color:var(--red);line-height:1;">${r.hours%1===0?r.hours:r.hours.toFixed(1)}</div>
-          <div style="font-size:0.6rem;color:var(--text-light);margin-top:2px;">小時 / ${r.count}次</div>
+          <div style="font-size:1.05rem;font-weight:800;color:var(--red);line-height:1;">${_fmtH(r.hours)}</div>
+          <div style="font-size:0.6rem;color:var(--text-light);margin-top:2px;">協勤小時 / ${r.count}次</div>
+          ${r.pubHours||r.pubCount ? `<div style="font-size:0.66rem;color:#7c3aed;font-weight:700;margin-top:3px;">公差 ${_fmtH(r.pubHours)}h / ${r.pubCount}次</div>` : ''}
         </div>
       </div>`;
     }).join('');
@@ -12978,6 +12993,7 @@ function _renderStatsMonthlyDetail(rows, monthsToShow, threshold) {
   const wrap = document.getElementById('statsHoursDetailList');
   if (!wrap) return;
   if (!rows.length) { wrap.innerHTML = '<div style="color:var(--text-light);font-size:0.75rem;text-align:center;padding:30px 0;">無資料</div>'; return; }
+  const _f = h => (h||0)%1===0 ? (h||0) : h.toFixed(1);
 
   wrap.innerHTML = rows.map(r => `
     <div style="background:white;border-radius:14px;padding:12px 14px;box-shadow:0 1px 4px rgba(0,0,0,0.05);border:1px solid rgba(0,0,0,0.04);">
@@ -12986,17 +13002,27 @@ function _renderStatsMonthlyDetail(rows, monthsToShow, threshold) {
           <div style="font-weight:700;font-size:0.88rem;color:var(--text);">${r.name}</div>
           ${r.title ? `<div style="font-size:0.66rem;color:var(--text-light);margin-top:1px;">${r.title}</div>` : ''}
         </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div style="font-size:0.58rem;color:var(--text-light);">年度總計</div>
-          <div style="font-size:1.1rem;font-weight:800;color:#2980b9;line-height:1.1;">${r.total%1===0?r.total:r.total.toFixed(1)}</div>
+        <div style="display:flex;gap:12px;text-align:right;flex-shrink:0;">
+          <div>
+            <div style="font-size:0.58rem;color:var(--text-light);">年度協勤</div>
+            <div style="font-size:1.1rem;font-weight:800;color:#2980b9;line-height:1.1;">${_f(r.coopTotal)}</div>
+          </div>
+          <div>
+            <div style="font-size:0.58rem;color:var(--text-light);">年度公差</div>
+            <div style="font-size:1.1rem;font-weight:800;color:#7c3aed;line-height:1.1;">${_f(r.pubTotal)}</div>
+          </div>
         </div>
       </div>
       <div class="stats-month-scroll">
         ${r.months.slice(0, monthsToShow).map((h,i) => `
           <div style="flex:0 0 32px;text-align:center;">
             <div style="font-size:0.55rem;color:var(--text-light);margin-bottom:2px;">${i+1}月</div>
-            <div style="font-size:0.78rem;font-weight:700;color:${h < threshold ? '#e74c3c' : 'var(--text)'};">${h%1===0?h:h.toFixed(1)}</div>
+            <div style="font-size:0.78rem;font-weight:700;color:${h < threshold ? '#e74c3c' : 'var(--text)'};">${_f(r.coop[i])}</div>
+            <div style="font-size:0.62rem;font-weight:600;color:${r.pub[i] ? '#7c3aed' : '#d0d0d0'};margin-top:1px;">${r.pub[i] ? _f(r.pub[i]) : '·'}</div>
           </div>`).join('')}
+      </div>
+      <div style="display:flex;gap:10px;font-size:0.58rem;color:var(--text-light);margin-top:4px;">
+        <span>上：協勤</span><span style="color:#7c3aed;">下：公差</span>
       </div>
     </div>`).join('');
 }
