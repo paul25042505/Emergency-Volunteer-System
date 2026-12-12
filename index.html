@@ -14041,6 +14041,15 @@ async function loadAdminAttendance() {
   } catch(e){el.innerHTML='載入失敗：'+e.message;}
 }
 
+// 管理員編輯簽到退：依簽到/簽退時間重算備勤時數
+function aeRecalcAttHours() {
+  const inT  = document.getElementById('aeAIn')?.value  || '';
+  const outT = document.getElementById('aeAOut')?.value || '';
+  const hEl  = document.getElementById('aeAHours');
+  if (!hEl || !inT || !outT) return;
+  hEl.value = calcHours(inT, outT);
+}
+
 async function adminEditAtt(id) {
   let doc;
   try { doc=await fbGetWithSig(COL_ATTEND,id); } catch(e){alert('讀取資料失敗：'+e.message);return;}
@@ -14070,7 +14079,9 @@ async function adminEditAtt(id) {
     </div>`;
   setTimeout(()=>{ aeInitCanvas('aeACheckinCanvas'); aeInitCanvas('aeACheckoutCanvas');
     // 強制 24hr（iOS 需在 input 插入 DOM 後再設定）
-    ['aeAIn','aeAOut'].forEach(id=>{const el=document.getElementById(id);if(el){el.setAttribute('lang','en-GB');el.setAttribute('data-time-24','1');}});
+    ['aeAIn','aeAOut'].forEach(id=>{const el=document.getElementById(id);if(el){el.setAttribute('lang','en-GB');el.setAttribute('data-time-24','1');
+      // 修改簽到/簽退時間時自動重算備勤時數（與打卡簽退規則一致）
+      el.addEventListener('change', aeRecalcAttHours); el.addEventListener('input', aeRecalcAttHours);}});
   },50);
   adminEditSave=async()=>{
     try {
@@ -25886,6 +25897,10 @@ async function reviewCorrection(corrId, docId, type) {
               else console.warn('not found', id);
             }
           });
+          // 成員申請修改簽到/簽退時間時，同步重算備勤時數（否則核准後時數仍為舊值）
+          if ((fields.checkinTime || fields.checkoutTime) && (fields.hours === undefined || fields.hours === '')) {
+            aeRecalcAttHours();
+          }
           if (fields.checkinSig)  drawSigToCanvas('aeACheckinCanvas',  fields.checkinSig);
           if (fields.checkoutSig) drawSigToCanvas('aeACheckoutCanvas', fields.checkoutSig);
           document.getElementById('adminEditTitle').innerHTML = '<svg style="width:13px;height:13px;vertical-align:middle;flex-shrink:0;" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2-8 8H3.5v-2l8-8z"/><path d="M10 4l2 2"/></svg> 核准修正－簽到退紀錄（請確認後核准）';
