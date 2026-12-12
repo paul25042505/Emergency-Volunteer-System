@@ -5767,6 +5767,8 @@ const _fbInflight = {};
 // 跳過快取的集合（寫入頻繁或需要即時資料）
 const _C_SKIP = new Set(['feedback','corrections','confirmTasks','tempPass','correctionRequests','broadcastRequests']);
 async function fbList(col, orderByField, orderDir) {
+  // 簽到退 / 協勤案件：走增量同步（本機保存完整資料，只向伺服器補抓有變動的紀錄）
+  if (_SYNC_COLS.has(col)) return _syncList(col, orderByField, orderDir);
   // 第一層：localStorage 新鮮快取（零等待，不需網路）
   if (!_C_SKIP.has(col) && _C.fresh(col)) return _C.peek(col);
 
@@ -5809,9 +5811,154 @@ async function fbQuery(col, conditions, orderByField, orderDir) {
   _uR(col, docs.length);
   return docs;
 }
-async function fbAdd(col,data){await ensureFirebase();const r=await _fbDB.collection(col).add({...data,_t:firebase.firestore.FieldValue.serverTimestamp()});_C.invalidate(col);_uW(col);return r.id;}
-async function fbSet(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).set(data,{merge:true});_C.invalidate(col);_uW(col);}
-async function fbUpdate(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).update(data);_C.invalidate(col);_uW(col);}
+async function fbAdd(col,data){await ensureFirebase();const r=await _fbDB.collection(col).add({...data,..._syncStamp(col),_t:firebase.firestore.FieldValue.serverTimestamp()});_C.invalidate(col);_syncDirty(col);_uW(col);return r.id;}
+async function fbSet(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).set({...data,..._syncStamp(col)},{merge:true});_C.invalidate(col);_syncDirty(col);_uW(col);}
+async function fbUpdate(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).update({...data,..._syncStamp(col)});_C.invalidate(col);_syncDirty(col);_uW(col);}
+
+// ════════════════════════════════════════
+// 增量同步（attendance / outingRecords）— 降低 Firestore 讀取費用
+// 每台裝置在 IndexedDB 保存一份完整資料；之後只查詢「_u（最後修改時間）」比上次新的文件。
+// - 新增/修改：fbAdd/fbSet/fbUpdate 自動寫入 _u = serverTimestamp
+// - 刪除：fbDelete 會把 settings/syncState 的 <col>_delVer +1；各裝置發現版本變了就整份重抓
+// - 保險：每 30 天整份重抓一次（涵蓋未更新版本的舊用戶端寫入、沒有 _u 的資料）
+// ════════════════════════════════════════
+const _SYNC_COLS = new Set([COL_ATTEND, COL_OUTING]);
+const _SYNC_FULL_MS    = 30 * 86400000; // 整份重抓週期
+const _SYNC_FRESH_MS   = 60000;         // 60 秒內重複呼叫直接用記憶體資料
+const _SYNC_OVERLAP_MS = 120000;        // 增量查詢往前多抓 2 分鐘，避免伺服器時間戳提交順序造成漏抓
+const _SYNC_VER = 1;                    // 資料格式版本（改了會強制整份重抓）
+const _syncMem = {};      // col -> { docs: Map(id→doc), lastU, fullAt, delVer, checkedAt }
+// 舊版 localStorage 快取已不使用，清掉釋放空間
+try { localStorage.removeItem('_fc2_attendance'); localStorage.removeItem('_fc2_outingRecords'); } catch(e) {}
+const _syncInflight = {};
+let _syncStateCache = null; // { data, at }
+
+function _syncStamp(col) {
+  return _SYNC_COLS.has(col) ? { _u: firebase.firestore.FieldValue.serverTimestamp() } : {};
+}
+function _syncDirty(col) { if (_syncMem[col]) _syncMem[col].checkedAt = 0; }
+
+let _syncIdbP = null;
+function _syncIdb() {
+  if (_syncIdbP) return _syncIdbP;
+  _syncIdbP = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('evsSync', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror   = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch(e) { resolve(null); }
+  });
+  return _syncIdbP;
+}
+async function _syncIdbGet(key) {
+  const db = await _syncIdb(); if (!db) return null;
+  return new Promise(res => {
+    try { const r = db.transaction('kv','readonly').objectStore('kv').get(key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }
+    catch(e) { res(null); }
+  });
+}
+async function _syncIdbSet(key, val) {
+  const db = await _syncIdb(); if (!db) return;
+  return new Promise(res => {
+    try { const tx = db.transaction('kv','readwrite'); tx.objectStore('kv').put(val, key); tx.oncomplete = () => res(); tx.onerror = () => res(); tx.onabort = () => res(); }
+    catch(e) { res(); }
+  });
+}
+// IndexedDB 存回來的 Timestamp 會變成 {seconds,nanoseconds} 純物件；補回 toMillis/toDate 以相容既有程式
+function _syncReviveTs(v) {
+  if (v && typeof v === 'object' && typeof v.seconds === 'number' && typeof v.toMillis !== 'function') {
+    try { return new firebase.firestore.Timestamp(v.seconds, v.nanoseconds || 0); } catch(e) {}
+  }
+  return v;
+}
+function _syncRevive(doc) {
+  for (const k of ['_t','_u','submittedAt','createdAt','updatedAt']) if (doc[k]) doc[k] = _syncReviveTs(doc[k]);
+  return doc;
+}
+// 讀取 settings/syncState（各集合的刪除版本號）；同一輪同步共用 5 秒
+async function _syncGetState() {
+  if (_syncStateCache && Date.now() - _syncStateCache.at < 5000) return _syncStateCache.data;
+  const d = await _fbDB.collection(COL_SETTINGS).doc('syncState').get();
+  _uR(COL_SETTINGS, 1);
+  const data = d.exists ? d.data() : {};
+  _syncStateCache = { data, at: Date.now() };
+  return data;
+}
+async function _syncFull(col) {
+  const PAGE = 1000;
+  const base = _fbDB.collection(col).orderBy(firebase.firestore.FieldPath.documentId());
+  const docs = new Map(); let last = null, lastU = 0;
+  for (;;) {
+    let q = base.limit(PAGE);
+    if (last) q = q.startAfter(last);
+    const s = await q.get();
+    _uR(col, s.size);
+    s.docs.forEach(d => { const o = {id:d.id, ...d.data()}; docs.set(d.id, o); lastU = Math.max(lastU, _tsMillis(o._u)); });
+    if (s.size < PAGE) break;
+    last = s.docs[s.docs.length - 1];
+  }
+  return { docs, lastU };
+}
+async function _syncRun(col) {
+  await ensureFirebase();
+  let st = _syncMem[col];
+  if (!st) {
+    const saved = await _syncIdbGet('col:' + col);
+    if (saved && saved.ver === _SYNC_VER && Array.isArray(saved.docs)) {
+      st = { docs: new Map(saved.docs.map(d => [d.id, _syncRevive(d)])), lastU: saved.lastU || 0, fullAt: saved.fullAt || 0, delVer: saved.delVer || 0, checkedAt: 0 };
+    }
+  }
+  const state  = await _syncGetState().catch(() => ({}));
+  const delVer = state[col + '_delVer'] || 0;
+  const needFull = !st || (Date.now() - st.fullAt > _SYNC_FULL_MS) || st.delVer !== delVer;
+  if (needFull) {
+    const { docs, lastU } = await _syncFull(col);
+    st = { docs, lastU, fullAt: Date.now(), delVer, checkedAt: Date.now() };
+  } else {
+    const since = firebase.firestore.Timestamp.fromMillis(Math.max(0, st.lastU - _SYNC_OVERLAP_MS));
+    const s = await _fbDB.collection(col).where('_u', '>', since).get();
+    _uR(col, s.size);
+    s.docs.forEach(d => { const o = {id:d.id, ...d.data()}; st.docs.set(d.id, o); st.lastU = Math.max(st.lastU, _tsMillis(o._u)); });
+    st.checkedAt = Date.now();
+  }
+  _syncMem[col] = st;
+  // 寫回 IndexedDB（背景進行，不阻塞畫面）
+  _syncIdbSet('col:' + col, { ver: _SYNC_VER, docs: [...st.docs.values()], lastU: st.lastU, fullAt: st.fullAt, delVer: st.delVer });
+  return st;
+}
+async function _syncGet(col) {
+  const st = _syncMem[col];
+  if (st && Date.now() - st.checkedAt < _SYNC_FRESH_MS) return st;
+  if (!_syncInflight[col]) {
+    _syncInflight[col] = _syncRun(col).finally(() => { delete _syncInflight[col]; });
+  }
+  try { return await _syncInflight[col]; }
+  catch(e) {
+    // 離線或連線失敗：有本機資料就先用
+    if (_syncMem[col]) return _syncMem[col];
+    const saved = await _syncIdbGet('col:' + col);
+    if (saved && Array.isArray(saved.docs)) return { docs: new Map(saved.docs.map(d => [d.id, _syncRevive(d)])) };
+    throw e;
+  }
+}
+// 回傳完整清單（每次都是新的陣列與物件副本，呼叫端可安全修改）
+async function _syncList(col, orderByField, orderDir) {
+  const st = await _syncGet(col);
+  let arr = [...st.docs.values()].map(d => ({...d}));
+  if (orderByField) {
+    arr = arr.filter(d => d[orderByField] !== undefined && d[orderByField] !== null);
+    const dir = orderDir === 'desc' ? -1 : 1;
+    arr.sort((a, b) => { const x = a[orderByField], y = b[orderByField]; return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+  }
+  return arr;
+}
+// 依日期區間取資料（取代有 500 筆上限的 fbQuery 區間查詢）
+async function fbRange(col, dateFrom, dateTo) {
+  const arr = await fbList(col, 'date', 'asc');
+  return arr.filter(d => (!dateFrom || (d.date||'') >= dateFrom) && (!dateTo || (d.date||'') <= dateTo));
+}
 
 // ── 操作紀錄（Audit Log）：所有後台管理動作統一寫入，失敗不影響原本操作 ──
 function _logAudit(action, module, opts) {
@@ -6047,6 +6194,11 @@ const _C = {
   },
   _k: col => '_fc2_' + col,
   peek(col) {
+    // 增量同步的集合：回傳記憶體中的同步資料（尚未同步過則 null）
+    if (typeof _SYNC_COLS !== 'undefined' && _SYNC_COLS.has(col)) {
+      const st = _syncMem[col];
+      return st ? [...st.docs.values()].map(d => ({...d})).sort((a,b) => (a.date||'') < (b.date||'') ? -1 : (a.date||'') > (b.date||'') ? 1 : 0) : null;
+    }
     try { const r = localStorage.getItem(this._k(col)); return r ? JSON.parse(r).d : null; } catch(e) { return null; }
   },
   fresh(col) {
@@ -6065,6 +6217,10 @@ const _C = {
 // 注意：必須用獨立的快取 key（與 col 不同），否則會覆蓋 fbList(col) 的「完整清單」快取，
 // 導致登入後 10 分鐘內，其他頁面（如統計排行榜）誤用這份只有近 14 天的不完整資料
 async function _prefetchRecent(col, orderField, orderDir, days) {
+  if (_SYNC_COLS.has(col)) {
+    const cutoff = new Date(Date.now() - days * 86400000).toLocaleDateString('sv');
+    try { return await fbRange(col, cutoff, ''); } catch(e) { return null; }
+  }
   const cacheKey = col + '_recent' + days;
   if (_C.fresh(cacheKey)) return _C.peek(cacheKey);
   await ensureFirebase();
@@ -6105,7 +6261,14 @@ function _prefetchCaches() {
     }
   }).catch(() => {});
 }
-async function fbDelete(col,id){await ensureFirebase();await _fbDB.collection(col).doc(id).delete();_C.invalidate(col);_uD(col);}
+async function fbDelete(col,id){await ensureFirebase();await _fbDB.collection(col).doc(id).delete();_C.invalidate(col);_uD(col);
+  if (_SYNC_COLS.has(col)) {
+    // 通知所有裝置：此集合有刪除，下次同步整份重抓
+    try { await _fbDB.collection(COL_SETTINGS).doc('syncState').set({ [col+'_delVer']: firebase.firestore.FieldValue.increment(1) }, { merge: true }); _uW(COL_SETTINGS); } catch(e) {}
+    _syncStateCache = null;
+    if (_syncMem[col]) { _syncMem[col].docs.delete(id); _syncMem[col].checkedAt = 0; }
+  }
+}
 
 // ── 前端用量自計數器（每 5 分鐘批次寫入，讓配額卡顯示真實數字）───────────
 const COL_USAGE_STATS = 'usageStats';
@@ -9946,13 +10109,9 @@ function calcAttStats(attDoc, outDocs) {
   };
 }
 async function _repairBuildDiffList(dateFrom, dateTo) {
-  const outConds = [];
-  const attConds = [];
-  if (dateFrom) { outConds.push(['date','>=',dateFrom]); attConds.push(['date','>=',dateFrom]); }
-  if (dateTo)   { outConds.push(['date','<=',dateTo]);   attConds.push(['date','<=',dateTo]);   }
   const [outDocs, attDocs] = await Promise.all([
-    outConds.length ? fbQuery(COL_OUTING, outConds, 'date', 'asc') : fbList(COL_OUTING, 'date', 'asc'),
-    attConds.length ? fbQuery(COL_ATTEND, attConds, 'date', 'asc') : fbList(COL_ATTEND, 'date', 'asc'),
+    fbRange(COL_OUTING, dateFrom, dateTo),
+    fbRange(COL_ATTEND, dateFrom, dateTo),
   ]);
   // 按 memberName|date 分組出勤紀錄，方便逐筆比對
   const outMap = {};
@@ -10616,11 +10775,8 @@ async function doQuery() {
   document.getElementById('resultCard')?.style && (document.getElementById('resultCard').style.display = 'none');
 
   try {
-    // 使用者主動查詢時，略過 localStorage 快取直接抓最新 Firestore 資料
-    await ensureFirebase();
-    const snap = await _fbDB.collection(COL_OUTING).orderBy('date','asc').limit(1000).get();
-    const docs = snap.docs.map(d=>({id:d.id,...d.data()}));
-    _C.set(COL_OUTING, docs); // 更新快取讓其他頁面受益
+    // 增量同步：只向伺服器補抓有變動的紀錄（不再有 1000 筆上限）
+    const docs = await fbList(COL_OUTING, 'date', 'asc');
     allRecords=docs.map(d=>({
       id:d.id||'',
       caseId:d.caseId||null,
@@ -12227,8 +12383,8 @@ async function loadVerifyData() {
 
     // 兩個查詢同時發出，不等第一個完成才發第二個
     const [allAttend, allOutings] = await Promise.all([
-      fbQuery(COL_ATTEND,  [['date','>=',startDate],['date','<=',endDate]], 'date', 'asc'),
-      fbQuery(COL_OUTING,  [['date','>=',startDate],['date','<=',endDate]], 'date', 'asc'),
+      fbRange(COL_ATTEND, startDate, endDate),
+      fbRange(COL_OUTING, startDate, endDate),
       memberPromise,
     ]);
 
@@ -14445,8 +14601,8 @@ function _startNotifListeners() {
     }, () => {});
   _adminNotifUnsub.push(corrUnsub);
 
-  // 監聽新意見回饋
-  const fbUnsub = db.collection(COL_FEEDBACK)
+  // 監聽新意見回饋（只監聽最新 1 筆：避免每次登入都把整個集合讀一遍）
+  const fbUnsub = db.collection(COL_FEEDBACK).orderBy('_t', 'desc').limit(1)
     .onSnapshot(snap => {
       if (fbFirst) { fbFirst = false; return; }
       snap.docChanges().forEach(ch => {
@@ -17719,7 +17875,7 @@ async function repairHasSig(btn) {
       const sd = await _fbDB.collection('attSigs').doc(doc.id).get();
       _uR('attSigs', 1);
       if (sd.exists && (sd.data().checkinSig || sd.data().checkoutSig)) {
-        await _fbDB.collection(COL_ATTEND).doc(doc.id).update({ hasSig: true });
+        await _fbDB.collection(COL_ATTEND).doc(doc.id).update({ hasSig: true, ..._syncStamp(COL_ATTEND) });
         fixed++;
       }
     }
@@ -24774,12 +24930,9 @@ async function _loadProfileStats(memberName) {
     const yearStr  = today.toISOString().substring(0, 4);
     const yearInt  = parseInt(yearStr);
 
-    const [attSnap, outSnap] = await Promise.all([
-      _fbDB.collection(COL_ATTEND).where('memberName', '==', memberName).get(),
-      _fbDB.collection(COL_OUTING).where('memberName', '==', memberName).get()
-    ]);
-    const allAtt = attSnap.docs.map(d => d.data());
-    const allOut = outSnap.docs.map(d => d.data());
+    const [attAll, outAll] = await Promise.all([fbList(COL_ATTEND), fbList(COL_OUTING)]);
+    const allAtt = attAll.filter(d => d.memberName === memberName);
+    const allOut = outAll.filter(d => d.memberName === memberName);
 
     // Quick stats
     const monthH = allAtt.filter(r => (r.date||'').startsWith(monthStr))
@@ -28191,7 +28344,7 @@ async function loadGongchaStats() {
   const dateTo   = `${year}-12-31`;
   let docs = [];
   try {
-    docs = await fbQuery(COL_ATTEND, [['date','>=',dateFrom],['date','<=',dateTo]], 'date', 'asc');
+    docs = await fbRange(COL_ATTEND, dateFrom, dateTo);
   } catch(e) { docs = []; }
 
   const pubDocs = docs.filter(d => (d.dutyType||'協勤') === dutyFilter);
