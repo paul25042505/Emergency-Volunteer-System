@@ -1,0 +1,28 @@
+name: 清除空白打卡紀錄並重新編號（一次性）
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只預覽不寫入'
+        type: boolean
+        default: true
+
+jobs:
+  renumber:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin@12
+      - name: Renumber
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node .github/scripts/renumber-att-no.js
