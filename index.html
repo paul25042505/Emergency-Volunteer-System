@@ -5776,28 +5776,21 @@ async function fbList(col, orderByField, orderDir) {
   if (!_C_SKIP.has(col) && _fbInflight[key]) return _fbInflight[key];
 
   _fbInflight[key] = (async () => {
-    let q = _fbDB.collection(col).limit(1000);
-    if (orderByField) q = q.orderBy(orderByField, orderDir || 'asc');
-
-    // 第二層：Firestore IndexedDB 離線快取（毫秒級，persistence 開啟時有效）
-    if (!_C_SKIP.has(col)) {
-      try {
-        const snap = await q.get({ source: 'cache' });
-        if (!snap.empty) {
-          const data = snap.docs.map(d => ({id:d.id,...d.data()}));
-          _C.set(col, data);
-          // 背景從伺服器更新（不阻塞）
-          q.get({ source: 'server' }).then(s => {
-            _C.set(col, s.docs.map(d => ({id:d.id,...d.data()})));
-          }).catch(()=>{});
-          return data;
-        }
-      } catch(e) { /* IndexedDB 無資料，繼續走網路 */ }
+    // 注意：不使用 Firestore IndexedDB 快取（source:'cache'）。
+    // 其他查詢（如登入預熱只抓近 14 天）會讓離線快取只有「部分」文件，
+    // 用 cache 查詢會回傳不完整清單（例：打卡查詢只看得到近兩週紀錄）。
+    // 也不設固定 limit：分頁讀到底，避免資料超過上限時最新紀錄被截掉。
+    const PAGE = 1000;
+    const base = _fbDB.collection(col).orderBy(orderByField || firebase.firestore.FieldPath.documentId(), orderDir || 'asc');
+    let data = [], last = null;
+    for (;;) {
+      let q = base.limit(PAGE);
+      if (last) q = q.startAfter(last);
+      const s = await q.get(); // 先連伺服器；離線時才自動退回本機快取
+      s.docs.forEach(d => data.push({id:d.id,...d.data()}));
+      if (s.size < PAGE) break;
+      last = s.docs[s.docs.length - 1];
     }
-
-    // 第三層：直接從網路讀取
-    const s = await q.get();
-    const data = s.docs.map(d=>({id:d.id,...d.data()}));
     if (!_C_SKIP.has(col)) _C.set(col, data);
     _uR(col, data.length);
     return data;
@@ -11591,9 +11584,13 @@ async function doAttQuery() {
 
   // 管理員以外強制用自己分隊篩選
   const effectiveUnit = _isAdmin2 ? unit : _userUnit2;
+  if (effectiveUnit && (!members || !members.length)) { try { await loadMembers(); } catch(e) {} }
   const unitMemberNames = effectiveUnit
     ? new Set(members.filter(m => (m.unit||'') === effectiveUnit).map(m => m.name))
     : null;
+  // 自己的紀錄一定看得到（避免成員名單未載入或分隊資料不一致時查不到自己）
+  const _myName2 = _usr2.memberName || _usr2.name || '';
+  if (unitMemberNames && _myName2) unitMemberNames.add(_myName2);
 
   aqFiltered = aqAllRecords.filter((r, i) => {
     if (aqDutyType && (r.dutyType || '協勤') !== aqDutyType) return false;
