@@ -2490,6 +2490,9 @@ function _dlCSV(content, filename) {
 <div class="page" id="attQueryPage" style="padding:0;">
   <!-- 篩選面板 -->
   <div class="mq-filter" style="border-radius:0;">
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+      <input type="text" inputmode="numeric" id="aqAttNo" placeholder="🔍 輸入打卡序號精準查詢，如 123（不需打前面的0）" oninput="this.value=this.value.replace(/[^0-9]/g,'')" style="flex:1;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.85rem;">
+    </div>
     <div class="mq-chips" id="aqDateChips">
       <button class="mq-chip active" onclick="aqSetDateChip('today',this)">今天</button>
       <button class="mq-chip" onclick="aqSetDateChip('week',this)">本週</button>
@@ -5815,7 +5818,7 @@ async function fbQuery(col, conditions, orderByField, orderDir) {
   _uR(col, docs.length);
   return docs;
 }
-async function fbAdd(col,data){await ensureFirebase();const r=await _fbDB.collection(col).add({...data,..._syncStamp(col),_t:firebase.firestore.FieldValue.serverTimestamp()});_C.invalidate(col);_syncDirty(col);_uW(col);return r.id;}
+async function fbAdd(col,data){await ensureFirebase();if(col===COL_ATTEND&&data.attNo===undefined){data={...data,attNo:await _nextAttNo().catch(()=>null)};}const r=await _fbDB.collection(col).add({...data,..._syncStamp(col),_t:firebase.firestore.FieldValue.serverTimestamp()});_C.invalidate(col);_syncDirty(col);_uW(col);return r.id;}
 async function fbSet(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).set({...data,..._syncStamp(col)},{merge:true});_C.invalidate(col);_syncDirty(col);_uW(col);}
 async function fbUpdate(col,id,data){await ensureFirebase();await _fbDB.collection(col).doc(id).update({...data,..._syncStamp(col)});_C.invalidate(col);_syncDirty(col);_uW(col);}
 
@@ -5993,6 +5996,17 @@ async function _nextCaseId() {
   });
 }
 function _fmtCaseId(n) { return n ? String(n).padStart(4, '0') : ''; }
+// ── 打卡紀錄流水號：每筆新簽到退紀錄 transaction 取下一號（settings/attNoCounter）──
+async function _nextAttNo() {
+  await ensureFirebase();
+  const ref = _fbDB.collection(COL_SETTINGS).doc('attNoCounter');
+  return await _fbDB.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const next = (snap.exists ? (snap.data().value || 0) : 0) + 1;
+    tx.set(ref, { value: next }, { merge: true });
+    return next;
+  });
+}
 
 // ── 簽名分離輔助函式 ──
 // 簽名另存至 attSigs/{docId} 或 outSigs/{docId}，主文件不存大圖
@@ -11755,6 +11769,7 @@ async function doAttQuery() {
       checkoutTimeAdjusted:  d.checkoutTimeAdjusted||false,
       checkoutRecordedAt:    d.checkoutRecordedAt||'',
       outingReason:          d.outingReason||'',
+      attNo:                 d.attNo||null,
       _t:                    d._t||null,
     }));
   } catch(e) {
@@ -11768,6 +11783,7 @@ async function doAttQuery() {
   const dateTo   = document.getElementById('aqDateTo').value;
   const unit     = document.getElementById('aqUnit').value;
   const member   = document.getElementById('aqMember').value;
+  const qAttNo   = (document.getElementById('aqAttNo')?.value || '').trim();
 
   const _usr2     = JSON.parse(sessionStorage.getItem('rescue_user')||'{}');
   const _isAdmin2 = _usr2.isAdmin || false;
@@ -11784,8 +11800,14 @@ async function doAttQuery() {
   if (unitMemberNames && _myName2) unitMemberNames.add(_myName2);
 
   aqFiltered = aqAllRecords.filter((r, i) => {
-    if (aqDutyType && (r.dutyType || '協勤') !== aqDutyType) return false;
     r._row = i;
+    // 序號為精準查詢：忽略日期/類別等篩選，但仍受分隊權限限制
+    if (qAttNo) {
+      const nm0 = r.memberName || r['姓名'] || '';
+      if (unitMemberNames && !unitMemberNames.has(nm0)) return false;
+      return parseInt(r.attNo,10) === parseInt(qAttNo,10);
+    }
+    if (aqDutyType && (r.dutyType || '協勤') !== aqDutyType) return false;
     const d = r.date || normDate(r['日期'] || '');
     if (dateFrom && d < dateFrom) return false;
     if (dateTo   && d > dateTo)   return false;
@@ -11957,7 +11979,7 @@ function renderAttQueryResults() {
     }
 
     return '<div class="mq-card">'
-      +'<div class="mq-card-head"><span class="mq-card-date">'+date+'</span>'+badge+'</div>'
+      +'<div class="mq-card-head"><span><span class="mq-card-date">'+date+'</span>'+(r.attNo ? '<span style="font-size:0.68rem;font-weight:700;color:var(--text-light);background:#f2f2f0;border-radius:8px;padding:2px 7px;margin-left:6px;">#'+_fmtCaseId(r.attNo)+'</span>' : '')+'</span>'+badge+'</div>'
       +'<div class="mq-card-body">'
         +'<div style="display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;">'
           +'<div class="mq-card-name">'+name+'</div>'
@@ -12239,7 +12261,7 @@ async function saveAttEdit() {
 }
 
 function resetAttQuery() {
-  ['aqDateFrom','aqDateTo','aqUnit','aqMember','aqDutyType'].forEach(id => {
+  ['aqDateFrom','aqDateTo','aqUnit','aqMember','aqDutyType','aqAttNo'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   filterAqMembers();
