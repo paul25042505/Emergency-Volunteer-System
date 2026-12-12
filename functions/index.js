@@ -429,9 +429,7 @@ exports.broadcastPush = onRequest({ region: REGION, cors: true, invoker: 'public
 // ══════════════════════════════════════════════════════════════════════
 
 // ── 1. 每日 20:00：明日排班 + 公差提醒（合併為單一排程）────────────────
-exports.scheduleTomorrowReminder = onSchedule(
-  { schedule: '0 20 * * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleTomorrowReminder() {
     const db   = getFirestore();
     const type = PUSH_TYPES.REMINDER;
     const now  = new Date();
@@ -530,13 +528,10 @@ exports.scheduleTomorrowReminder = onSchedule(
         _log('Finish', { fn: 'scheduleTomorrowReminder/training', tomorrow, tokenCount: tokens.length });
       }
     }
-  }
-);
+}
 
 // ── 3. 每小時：班次結束後 1 小時未簽退者通知 ─────────────────────────
-exports.scheduleNoSignoutReminder = onSchedule(
-  { schedule: '0 * * * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleNoSignoutReminder() {
     const db  = getFirestore();
     const type = PUSH_TYPES.REMINDER;
 
@@ -581,13 +576,10 @@ exports.scheduleNoSignoutReminder = onSchedule(
         messageIds,
       });
     }
-  }
-);
+}
 
 // ── 4. 每月 20 日 09:00：開放下月排班通知 ────────────────────────────
-exports.scheduleMonthlyScheduleOpen = onSchedule(
-  { schedule: '0 9 20 * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleMonthlyScheduleOpen() {
     const db  = getFirestore();
     const type = PUSH_TYPES.SCHEDULE;
 
@@ -611,13 +603,10 @@ exports.scheduleMonthlyScheduleOpen = onSchedule(
       messageIds,
     });
     _log('Finish', { fn: 'scheduleMonthlyScheduleOpen', ym, tokenCount: tokens.length });
-  }
-);
+}
 
 // ── 5. 每月 1 日 09:00：確認任務提醒 ─────────────────────────────────
-exports.scheduleMonthlyConfirmTask = onSchedule(
-  { schedule: '0 9 1 * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleMonthlyConfirmTask() {
     const db  = getFirestore();
     const type = PUSH_TYPES.REMINDER;
 
@@ -640,8 +629,7 @@ exports.scheduleMonthlyConfirmTask = onSchedule(
       messageIds,
     });
     _log('Finish', { fn: 'scheduleMonthlyConfirmTask', ym, tokenCount: tokens.length });
-  }
-);
+}
 
 // ── Cloud Billing 預算警報 → 設定鎖定狀態 ────────────────────────────
 // GCP Console 設定：Pub/Sub → 訂閱 → 建立推送訂閱
@@ -729,9 +717,7 @@ const BILLING_BQ_PROJECT = process.env.BILLING_BQ_PROJECT || '';
 const BILLING_BQ_DATASET = process.env.BILLING_BQ_DATASET || '';
 const BILLING_BQ_TABLE   = process.env.BILLING_BQ_TABLE   || '';
 
-exports.scheduleBillingCostSync = onSchedule(
-  { schedule: '0 * * * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleBillingCostSync() {
     if (!BILLING_BQ_PROJECT || !BILLING_BQ_DATASET || !BILLING_BQ_TABLE) {
       console.warn('scheduleBillingCostSync: BILLING_BQ_* 尚未設定於 functions/.env，略過');
       return;
@@ -778,13 +764,10 @@ exports.scheduleBillingCostSync = onSchedule(
     }, { merge: true }); // merge:true 保留 budgetAmount/readsToday 等既有欄位
 
     _log('Finish', { fn: 'scheduleBillingCostSync', costAmount, currency, pct });
-  }
-);
+}
 
 // ── 每日 03:00：清理舊資料與孤兒訂閱，控制儲存費用 ────────────────────
-exports.scheduleDailyCleanup = onSchedule(
-  { schedule: '0 3 * * *', timeZone: TZ, region: REGION },
-  async () => {
+async function _scheduleDailyCleanup() {
     const db  = getFirestore();
 
     const cutoff = new Date(Date.now() - 90 * 86400000); // 90 天前
@@ -857,8 +840,38 @@ exports.scheduleDailyCleanup = onSchedule(
     }
 
     console.log(`scheduleDailyCleanup: total deleted ${total}`);
-  }
-);
+}
 
 // scheduleUsageMonitor 已移除：改由前端 fb* 函式自計數器累積，
 // 每 5 分鐘 flush 至 usageStats/{date}，與 Firebase Console 數字同源。
+
+// ══════════════════════════════════════════════════════════════════════
+// ── 統一排程：每小時執行一次，依台北時間決定要跑哪些工作 ───────────────
+//    原本 6 個 Cloud Scheduler 工作合併為 1 個（免費額度每帳戶 3 個，超過每個每月收費）
+//    每項工作各自 try/catch，任一失敗不影響其他工作
+// ══════════════════════════════════════════════════════════════════════
+const BILLING_SYNC_EVERY_HOURS = 6; // 費用同步：每 6 小時一次（帳單匯出本身就有數小時延遲）
+
+exports.scheduleHourly = onSchedule(
+  { schedule: '0 * * * *', timeZone: TZ, region: REGION, timeoutSeconds: 540 },
+  async () => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: TZ, hour: 'numeric', day: 'numeric', hourCycle: 'h23',
+    }).formatToParts(new Date()).map(p => [p.type, p.value]));
+    const hour = parseInt(parts.hour, 10) % 24;
+    const day  = parseInt(parts.day, 10);
+
+    const tasks = [['scheduleNoSignoutReminder', _scheduleNoSignoutReminder]];          // 每小時
+    if (hour % BILLING_SYNC_EVERY_HOURS === 0) tasks.push(['scheduleBillingCostSync', _scheduleBillingCostSync]);
+    if (hour === 3)  tasks.push(['scheduleDailyCleanup', _scheduleDailyCleanup]);       // 每天 03:00
+    if (hour === 20) tasks.push(['scheduleTomorrowReminder', _scheduleTomorrowReminder]); // 每天 20:00
+    if (hour === 9 && day === 1)  tasks.push(['scheduleMonthlyConfirmTask', _scheduleMonthlyConfirmTask]);   // 每月 1 日 09:00
+    if (hour === 9 && day === 20) tasks.push(['scheduleMonthlyScheduleOpen', _scheduleMonthlyScheduleOpen]); // 每月 20 日 09:00
+
+    _log('Start', { fn: 'scheduleHourly', hour, day, tasks: tasks.map(t => t[0]) });
+    for (const [name, fn] of tasks) {
+      try { await fn(); }
+      catch (e) { console.error(`scheduleHourly: ${name} 失敗`, e); }
+    }
+  }
+);
