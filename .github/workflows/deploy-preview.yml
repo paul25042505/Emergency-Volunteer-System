@@ -30,7 +30,7 @@ jobs:
           fi
 
       - name: Checkout preview branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ env.PREVIEW_BRANCH }}
           fetch-depth: 0
