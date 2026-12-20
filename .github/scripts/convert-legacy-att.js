@@ -4,7 +4,10 @@
 //   簽到簽名/簽退簽名 → attSigs/{id}.checkinSig/checkoutSig，主文件 hasSig
 // 中文欄位會移除（簽名搬到 attSigs 後主文件不再存大圖）；原始資料完整備份在 legacyAttBackup/{id}
 // DRY_RUN=true（預設）只列出轉換前後對照，不寫入。
-// DEDUP=true 時，完全相同的重複紀錄（姓名、日期、簽到、簽退、時數、簽名皆相同）只保留一筆，其餘刪除。
+// DEDUP=true 時刪除（皆先備份）：
+//   1. 完全相同的重複紀錄（只保留一筆）
+//   2. 已有相同姓名、日期、簽到時間的新格式紀錄（避免時數重複計算）
+//   3. 姓名欄是一串 ID、名單查無此人的紀錄
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
@@ -35,7 +38,7 @@ const hash = s => { let h = 0; for (let i = 0; i < (s || '').length; i++) h = (h
   const people = {}; const byId = {};
   for (const col of ['whitelist', 'members']) {
     const s = await db.collection(col).get();
-    s.docs.forEach(d => { const x = d.data(); if (x.name) { byId[d.id] = { col, name: x.name }; if (!people[x.name]) people[x.name] = x; } });
+    s.docs.forEach(d => { const x = d.data(); const nm = x.memberName || x.name; if (nm) { byId[d.id] = { col, name: nm }; if (!people[nm]) people[nm] = x; } });
   }
 
   const rows = [];
@@ -78,27 +81,39 @@ const hash = s => { let h = 0; for (let i = 0; i < (s || '').length; i++) h = (h
   const groups = {};
   rows.forEach(r => (groups[r.key] = groups[r.key] || []).push(r));
   rows.forEach(r => { const g = groups[r.key]; r.dupOf = g[0] === r ? null : g[0].d.id; r.dupCount = g.length; });
+  // 已存在的新格式紀錄（同姓名、同日期、同簽到時間）
+  const modern = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.date && x.memberName);
+  rows.forEach(r => {
+    const m = modern.find(x => x.memberName === r.out.memberName && x.date === r.out.date && (x.checkinTime || '') === r.out.checkinTime);
+    if (m) r.existing = `#${m.attNo ?? '-'} ${m.checkinTime || ''}-${m.checkoutTime || ''} ${m.hours ?? 0}h（${m.id}）`;
+    r.badName = /^[A-Za-z0-9]{20}$/.test(r.out.memberName);
+    r.drop = r.dupOf ? '重複' : r.existing ? '已有新格式紀錄' : r.badName ? '姓名是 ID、查無此人' : '';
+  });
 
   console.log('\n── 轉換前後對照（簽名只顯示有無）──');
   rows.forEach(r => {
     const x = r.x, o = r.out;
     console.log(`\n${r.d.id}  (原序號 #${x.attNo ?? '-'})${r.dupOf ? `  【重複，與 ${r.dupOf} 完全相同】` : r.dupCount > 1 ? `  【此組共 ${r.dupCount} 筆相同】` : ''}`);
-    console.log(`  前：日期=${x['日期']} 姓名=${x['姓名']} 職稱=${x['職稱']} 類別=${x['類別']} 簽到=${x['簽到時間']} 簽退=${x['簽退時間']} 時數=${x['協勤時數']} 出勤次數=${x['出勤次數']} 服務人次=${x['服務人次']} 簽到簽名=${sigLen(x['簽到簽名']) ? '有' : '無'} 簽退簽名=${sigLen(x['簽退簽名']) ? '有' : '無'}`);
+    const sh = v => (v && typeof v.toDate === 'function') ? v.toDate().toISOString() : v;
+    console.log(`  前：日期=${sh(x['日期'])} 姓名=${x['姓名']} 職稱=${x['職稱']} 類別=${x['類別']} 簽到=${sh(x['簽到時間'])} 簽退=${sh(x['簽退時間'])} 時數=${x['協勤時數']} 出勤次數=${x['出勤次數']} 服務人次=${x['服務人次']} 簽到簽名=${sigLen(x['簽到簽名']) ? '有' : '無'} 簽退簽名=${sigLen(x['簽退簽名']) ? '有' : '無'}`);
     console.log(`  後：date=${o.date} memberName=${o.memberName} unit=${o.unit || '(空)'} title=${o.title || '(空)'} dutyType=${o.dutyType} checkin=${o.checkinTime || '(空)'} checkout=${o.checkoutTime || '(空)'} hours=${o.hours} count=${o.count} service=${o.service} hasSig=${o.hasSig}`);
     if (r.nameNote) console.log(`  ${r.nameNote}`);
+    if (r.existing) console.log(`  ⚠ 已有新格式紀錄 ${r.existing}`);
+    console.log(`  → ${DEDUP && r.drop ? '刪除（' + r.drop + '）' : '轉換'}`);
     if (!people[o.memberName]) console.log(`  ⚠ 「${o.memberName}」不在目前名單（whitelist/members）`);
     if (o.checkinTime && o.checkoutTime && o.checkoutTime < o.checkinTime) console.log('  ⚠ 簽退時間早於簽到時間');
   });
-  const dups = rows.filter(r => r.dupOf);
+  const dups = rows.filter(r => r.drop);
   console.log(`\n── 摘要：舊格式 ${rows.length} 筆，相同內容分成 ${Object.keys(groups).length} 組，重複多餘 ${dups.length} 筆 ──`);
-  console.log(DEDUP ? `DEDUP=true：將刪除 ${dups.length} 筆重複，轉換 ${rows.length - dups.length} 筆` : `DEDUP=false：${rows.length} 筆全部轉換，不刪除重複`);
+  console.log(DEDUP ? `DEDUP=true：將刪除 ${dups.length} 筆（重複 ${rows.filter(r => r.dupOf).length}、已有新格式 ${rows.filter(r => !r.dupOf && r.existing).length}、姓名是 ID ${rows.filter(r => !r.dupOf && !r.existing && r.badName).length}），轉換 ${rows.length - dups.length} 筆` : `DEDUP=false：${rows.length} 筆全部轉換，不刪除`);
+  rows.filter(r => !DEDUP || !r.drop).forEach(r => console.log(`  轉換：${r.d.id} ${r.out.date} ${r.out.memberName} ${r.out.unit || '(無分隊)'} ${r.out.checkinTime || '--'}-${r.out.checkoutTime || '--'} ${r.out.hours}h 人次${r.out.service}`));
   if (DRY) { console.log('DRY_RUN：不寫入'); return; }
 
   let conv = 0, del = 0;
   for (const r of rows) {
     const x = r.x;
     await db.collection('legacyAttBackup').doc(r.d.id).set({ ...x, _backupAt: FieldValue.serverTimestamp() });
-    if (DEDUP && r.dupOf) {
+    if (DEDUP && r.drop) {
       await r.d.ref.delete(); await db.collection('attSigs').doc(r.d.id).delete(); del++; continue;
     }
     const batch = db.batch();
