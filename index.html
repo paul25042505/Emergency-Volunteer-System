@@ -1786,6 +1786,18 @@ function _dlCSV(content, filename) {
       </div>
     </div>
 
+    <!-- 我的時數（協勤列入達標；公差另計） -->
+    <div id="dashMyHoursCard" onclick="navTo('statsPage')" style="display:none;margin-bottom:16px;background:white;border-radius:16px;padding:14px 16px 12px;box-shadow:0 2px 12px rgba(0,0,0,0.07);cursor:pointer;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--red)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span style="font-size:0.82rem;font-weight:700;color:var(--text);letter-spacing:0.04em;">我的時數</span>
+        </div>
+        <span id="dashMyHoursPeriod" style="font-size:0.68rem;color:var(--text-light);"></span>
+      </div>
+      <div id="dashMyHoursBody"></div>
+    </div>
+
     <!-- 待辦提示 -->
     <div id="dashTodoCard" style="display:none;margin-bottom:16px;background:white;border-radius:16px;padding:14px 16px;box-shadow:0 2px 12px rgba(0,0,0,0.07);">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -8978,6 +8990,65 @@ function _showHolidayBanner(egg) {
   }, 4500);
 }
 
+// ── 首頁「我的時數」：協勤每月 12 小時、年度 144 小時；公差另計不列入達標 ──
+const MY_HOURS_MONTH_TARGET = 12;
+const MY_HOURS_YEAR_TARGET  = 144;
+async function loadDashMyHours(me) {
+  const docs = await fbList(COL_ATTEND, 'date', 'asc');
+  const now = new Date();
+  const y = now.getFullYear(), mo = now.getMonth() + 1;
+  const ym = `${y}-${String(mo).padStart(2,'0')}`;
+  const t = { mCoop:0, mPub:0, yCoop:0, yPub:0 };
+  docs.forEach(r => {
+    if (r.memberName !== me || !(r.date||'').startsWith(y + '-')) return;
+    const h = parseFloat(r.hours) || 0;
+    const pub = (r.dutyType || '協勤') === '公差';
+    if (pub) t.yPub += h; else t.yCoop += h;
+    if (r.date.startsWith(ym)) { if (pub) t.mPub += h; else t.mCoop += h; }
+  });
+  _renderDashMyHours(t, y, mo);
+}
+function _renderDashMyHours(t, y, mo) {
+  const card = document.getElementById('dashMyHoursCard');
+  const body = document.getElementById('dashMyHoursBody');
+  if (!card || !body) return;
+  const f = h => { h = Math.round(h * 10) / 10; return h % 1 === 0 ? String(h) : h.toFixed(1); };
+  document.getElementById('dashMyHoursPeriod').textContent = `${y - 1911} 年 ${mo} 月`;
+  const row = (label, val, target, isMonth) => {
+    const diff = val - target;
+    const pct  = Math.min(100, target ? val / target * 100 : 0);
+    const met  = diff >= 0;
+    const chip = met
+      ? `<span style="background:#e8f7ee;color:#1a7f43;border-radius:20px;padding:2px 9px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${diff > 0 ? '+' + f(diff) + ' 小時' : '剛好達標'}</span>`
+      : `<span style="background:#fdecec;color:#c0392b;border-radius:20px;padding:2px 9px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${isMonth ? '本月' : '年度'}還差 ${f(-diff)} 小時</span>`;
+    return `<div style="margin-bottom:12px;">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <div style="font-size:0.74rem;color:var(--text-mid);font-weight:600;">${label}</div>
+        ${chip}
+      </div>
+      <div style="display:flex;align-items:baseline;gap:4px;margin-bottom:6px;">
+        <span style="font-size:1.5rem;font-weight:900;color:var(--text);font-family:'Noto Serif TC',serif;line-height:1;">${f(val)}</span>
+        <span style="font-size:0.72rem;color:var(--text-light);">/ ${target} 小時</span>
+      </div>
+      <div style="height:6px;background:#f0f0f0;border-radius:3px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${met ? '#2ecc71' : 'var(--red)'};border-radius:3px;"></div></div>
+    </div>`;
+  };
+  body.innerHTML =
+    row('本月協勤', t.mCoop, MY_HOURS_MONTH_TARGET, true) +
+    row('年度協勤', t.yCoop, MY_HOURS_YEAR_TARGET, false) +
+    `<div style="display:flex;align-items:center;justify-content:space-between;background:#f5f3ff;border-radius:10px;padding:9px 12px;margin-top:2px;">
+      <div>
+        <div style="font-size:0.72rem;font-weight:700;color:#7c3aed;">公差時數</div>
+        <div style="font-size:0.6rem;color:#9b8fc7;margin-top:1px;">不列入達標計算</div>
+      </div>
+      <div style="display:flex;gap:16px;text-align:right;">
+        <div><div style="font-size:0.6rem;color:#9b8fc7;">本月</div><div style="font-size:1rem;font-weight:800;color:#7c3aed;line-height:1.2;">${f(t.mPub)}</div></div>
+        <div><div style="font-size:0.6rem;color:#9b8fc7;">年度</div><div style="font-size:1rem;font-weight:800;color:#7c3aed;line-height:1.2;">${f(t.yPub)}</div></div>
+      </div>
+    </div>`;
+  card.style.display = '';
+}
+
 async function loadDashboard() {
   const today = new Date();
   const todayStr = today.toLocaleDateString('sv');
@@ -9004,7 +9075,10 @@ async function loadDashboard() {
   // ③ 背景同步職稱（不阻塞任何渲染）
   _bgSyncTitle(_su).catch(() => {});
 
-  // ④ 待辦提示（需等 members 載入完成才能判斷證照/服務證效期，避免 members 為空導致提示永遠不出現）
+  // ④ 我的時數（協勤達標進度＋公差另計），使用同步資料，不阻塞其他區塊
+  if (_me) loadDashMyHours(_me).catch(() => {});
+
+  // ⑤ 待辦提示（需等 members 載入完成才能判斷證照/服務證效期，避免 members 為空導致提示永遠不出現）
   loadMembers().then(() => _renderDashTodo(_me, staleAtt || [], todayStr)).catch(() => {});
 }
 
