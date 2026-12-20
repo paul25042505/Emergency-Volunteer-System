@@ -1,0 +1,43 @@
+name: 舊格式打卡紀錄轉換（一次性）
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/run/convert-legacy-att.txt'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只預覽不寫入'
+        type: boolean
+        default: true
+      dedup:
+        description: '刪除完全相同的重複紀錄（只留一筆）'
+        type: boolean
+        default: false
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin@12
+      - name: Convert
+        run: |
+          # 手動執行：依勾選；推送控制檔：第一行 write 才寫入、第二行 dedup 才刪重複，其餘一律只預覽
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export DRY_RUN="${{ inputs.dry_run }}"; export DEDUP="${{ inputs.dedup }}"
+          else
+            if grep -qx 'write' .github/run/convert-legacy-att.txt; then export DRY_RUN=false; else export DRY_RUN=true; fi
+            if grep -qx 'dedup' .github/run/convert-legacy-att.txt; then export DEDUP=true; else export DEDUP=false; fi
+          fi
+          echo "DRY_RUN=$DRY_RUN DEDUP=$DEDUP"
+          node .github/scripts/convert-legacy-att.js
