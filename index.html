@@ -226,6 +226,13 @@ input[readonly], input.input-readonly {
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .time-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; align-items: end; }
 .time-dash { text-align: center; padding: 0 8px 10px; color: var(--text-light); font-size: 1.1rem; }
+/* 24 小時制時間選擇（取代 iOS 原生時間輪盤，避免上午/下午選錯） */
+.h24 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; }
+.h24 select { padding: 11px 20px 11px 10px !important; background-position: right 7px center !important; text-align: center; font-variant-numeric: tabular-nums; min-width: 0; }
+.h24-colon { font-weight: 700; color: var(--text-mid); }
+.h24-hint { grid-column: 1 / -1; font-size: 0.68rem; color: var(--text-light); min-height: 1em; line-height: 1.3; }
+.h24-hint.warn { color: var(--red); font-weight: 600; }
+.time-row:has(.h24) .time-dash { padding-bottom: 32px; }
 
 /* ── Checkboxes ── */
 .checkbox-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
@@ -10649,6 +10656,7 @@ function submitOutingForm() {
   if (!_date)     { alert('請選擇協勤日期'); return; }
   if (!_timeOut)  { alert('請填入出動時間'); return; }
   if (!_timeBack) { alert('請填入返隊時間'); return; }
+  if (!_confirmNotFutureTime(_date, [['出動時間', _timeOut], ['返隊時間', _timeBack]])) return;
   if (!_district) { alert('請選擇行政區'); return; }
   if (!_address)  { alert('請填入詳細地址'); return; }
   if (!selectedCaseType) { alert('請選擇案由'); return; }
@@ -14231,6 +14239,7 @@ async function adminEditAtt(id) {
       el.addEventListener('change', aeRecalcAttHours); el.addEventListener('input', aeRecalcAttHours);}});
   },50);
   adminEditSave=async()=>{
+    if (!_confirmNotFutureTime(document.getElementById('aeADate')?.value, [['簽到時間', document.getElementById('aeAIn')?.value], ['簽退時間', document.getElementById('aeAOut')?.value]])) return;
     try {
       const cinN=aeGetSig('aeACheckinCanvas'), coutN=aeGetSig('aeACheckoutCanvas');
       const cinDel  = document.getElementById('aeACheckinDeleted')?.value  === '1';
@@ -14362,6 +14371,7 @@ async function adminEditOut(id) {
     });
   },50);
   adminEditSave=async()=>{
+    if (!_confirmNotFutureTime(document.getElementById('aeODate')?.value, [['出動時間', document.getElementById('aeOOut')?.value], ['返隊時間', document.getElementById('aeOBack')?.value]])) return;
     try {
       const sigN=aeGetSig('aeOSigCanvas');
       const sigDel = document.getElementById('aeOSigDeleted')?.value === '1';
@@ -28847,6 +28857,97 @@ async function loadAttendStats() {
         </div>`;
       }).join('')}
     </div>`;
+}
+
+// ═══ 24 小時制時間選擇 ═══
+// iPhone 設為 12 小時制時，原生 <input type="time"> 會出現「上午/下午」輪盤，成員常把 10:29 選成 22:29。
+// 這裡把所有 time input 換成「時(00–23) : 分(00–59)」兩個下拉選單，原 input 保留但隱藏，
+// 既有程式讀寫 input.value、監聽 change/input 事件都不受影響。
+function _h24Period(h) { return h < 6 ? '凌晨' : h < 12 ? '上午' : h === 12 ? '中午' : h < 18 ? '下午' : '晚上'; }
+function _h24Enhance(inp) {
+  if (inp._h24) return;
+  inp._h24 = true;
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const wrap = document.createElement('div');
+  wrap.className = 'h24';
+  const hs = document.createElement('select'), ms = document.createElement('select');
+  hs.innerHTML = '<option value="">時</option>' + Array.from({length:24}, (_, i) => { const v = String(i).padStart(2,'0'); return `<option value="${v}">${v}</option>`; }).join('');
+  ms.innerHTML = '<option value="">分</option>' + Array.from({length:60}, (_, i) => { const v = String(i).padStart(2,'0'); return `<option value="${v}">${v}</option>`; }).join('');
+  hs.setAttribute('aria-label', '時（24小時制）'); ms.setAttribute('aria-label', '分');
+  const colon = document.createElement('span'); colon.className = 'h24-colon'; colon.textContent = ':';
+  const hint = document.createElement('div'); hint.className = 'h24-hint';
+  wrap.append(hs, colon, ms, hint);
+  if (inp.style.cssText) { hs.style.border = ms.style.border = inp.style.border; }
+  if (inp.disabled) hs.disabled = ms.disabled = true;
+  inp.removeAttribute('required'); // 隱藏欄位不能觸發瀏覽器原生必填檢查，必填由各表單自行檢查
+  inp.style.display = 'none';
+  inp.parentNode.insertBefore(wrap, inp.nextSibling);
+
+  const paint = () => {
+    const h = hs.value, m = ms.value;
+    if (h === '') { hint.textContent = ''; hint.classList.remove('warn'); return; }
+    const hn = +h, h12 = hn % 12 === 0 ? 12 : hn % 12;
+    hint.textContent = `＝ ${_h24Period(hn)} ${h12}:${m || '00'}`;
+    hint.classList.toggle('warn', hn >= 18 || hn < 6); // 晚上與凌晨用紅字提醒
+  };
+  const fromInput = () => {
+    const v = (desc.get.call(inp) || '').slice(0, 5);
+    const ok = /^\d{2}:\d{2}$/.test(v);
+    hs.value = ok ? v.slice(0, 2) : '';
+    ms.value = ok ? v.slice(3, 5) : '';
+    paint();
+  };
+  const toInput = () => {
+    if (hs.value !== '' && ms.value === '') ms.value = '00';
+    const v = (hs.value !== '' && ms.value !== '') ? `${hs.value}:${ms.value}` : '';
+    desc.set.call(inp, v);
+    paint();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  hs.addEventListener('change', toInput);
+  ms.addEventListener('change', toInput);
+  // 程式設定 input.value 時，同步更新下拉選單
+  Object.defineProperty(inp, 'value', {
+    configurable: true,
+    get() { return desc.get.call(this); },
+    set(v) { desc.set.call(this, v); fromInput(); },
+  });
+  if (inp.form) inp.form.addEventListener('reset', () => setTimeout(fromInput, 0));
+  fromInput();
+}
+function _h24Scan(root) {
+  (root.querySelectorAll ? root : document).querySelectorAll('input[type="time"]').forEach(_h24Enhance);
+}
+(function _h24Init() {
+  const start = () => {
+    _h24Scan(document);
+    new MutationObserver(muts => {
+      for (const m of muts) for (const n of m.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.matches && n.matches('input[type="time"]')) _h24Enhance(n);
+        else if (n.querySelector && n.querySelector('input[type="time"]')) _h24Scan(n);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// 今天的時間若比現在晚超過 15 分鐘，多半是上午/下午選錯，送出前請使用者確認
+function _confirmNotFutureTime(dateStr, pairs) {
+  const now = new Date(Date.now() + 8 * 3600 * 1000); // 台北時間
+  const today = now.toISOString().slice(0, 10);
+  if ((dateStr || '').slice(0, 10) !== today) return true;
+  const nowMins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  for (const [label, t] of pairs) {
+    if (!/^\d{2}:\d{2}/.test(t || '')) continue;
+    const mins = (+t.slice(0, 2)) * 60 + (+t.slice(3, 5));
+    if (mins - nowMins > 15) {
+      const hn = +t.slice(0, 2), h12 = hn % 12 === 0 ? 12 : hn % 12;
+      if (!confirm(`${label}填的是 ${t.slice(0,5)}（${_h24Period(hn)} ${h12}:${t.slice(3,5)}），比現在時間還晚。\n\n是不是把上午選成下午了？\n\n確定沒錯請按「確定」，要修改請按「取消」。`)) return false;
+    }
+  }
+  return true;
 }
 
 </script>
