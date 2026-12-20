@@ -1,2 +1,2 @@
-dry
+write
 dedup
