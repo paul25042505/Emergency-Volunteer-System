@@ -10,6 +10,7 @@ const DRY = process.env.DRY_RUN !== 'false';
 const RESTORE = {
   lWforDAt3pX47ZKsnli6: { label: '2026-03-14 林弘科 08:00-13:00', count: 2, service: 1 },
   '8N5cF7bSftO7LcqNIbIn': { label: '2026-03-25 劉宛昀 17:30-19:00', count: 1, service: 1 },
+  DZ8SLb9IsBGXfiyukMjp: { label: '2026-04-14 張靜如（舊格式轉入，無簽到時間）', count: 0, service: 2 },
 };
 
 const isSkip = o => o.caseType === '空跑' || (typeof o.services === 'string' ? o.services.split('、') : (o.services || [])).includes('空跑');
