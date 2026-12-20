@@ -1,6 +1,10 @@
 name: 清除空白打卡紀錄並重新編號（一次性）
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/run/renumber-att-no.txt'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -23,6 +27,14 @@ jobs:
       - name: Install firebase-admin
         run: npm install --no-save firebase-admin@12
       - name: Renumber
-        env:
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: node .github/scripts/renumber-att-no.js
+        run: |
+          # 手動執行：依勾選；推送控制檔：檔案內容為 write 才寫入，其餘一律只預覽
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export DRY_RUN="${{ inputs.dry_run }}"
+          elif grep -qx 'write' .github/run/renumber-att-no.txt; then
+            export DRY_RUN=false
+          else
+            export DRY_RUN=true
+          fi
+          echo "DRY_RUN=$DRY_RUN"
+          node .github/scripts/renumber-att-no.js
