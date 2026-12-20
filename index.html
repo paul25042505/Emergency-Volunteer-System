@@ -10204,9 +10204,12 @@ function calcAttStats(attDoc, outDocs) {
     if (!cout) return t >= cin;
     return t >= cin && t <= cout;
   });
+  // 早期（約 2026/3–4 月）的案件沒有填「服務人次」欄位：此時無法重算，保留打卡紀錄原本的服務人次，避免被清成 0
+  const svcUnknown = valid.some(o => o.serviceCount === undefined || o.serviceCount === null || o.serviceCount === '');
+  const sum = valid.reduce((s, o) => s + (parseInt(o.serviceCount) || 0), 0);
   return {
     count:   valid.length,
-    service: valid.reduce((s, o) => s + (parseInt(o.serviceCount) || 0), 0),
+    service: (svcUnknown && attDoc.service !== undefined && attDoc.service !== null && attDoc.service !== '') ? (Number(attDoc.service) || 0) : sum,
   };
 }
 async function _repairBuildDiffList(dateFrom, dateTo) {
