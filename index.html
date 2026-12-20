@@ -9014,13 +9014,13 @@ function _renderDashMyHours(t, y, mo) {
   if (!card || !body) return;
   const f = h => { h = Math.round(h * 10) / 10; return h % 1 === 0 ? String(h) : h.toFixed(1); };
   document.getElementById('dashMyHoursPeriod').textContent = `${y - 1911} 年 ${mo} 月`;
-  const row = (label, val, target, isMonth) => {
-    const diff = val - target;
+  const row = (label, val, target, isMonth, expected, note) => {
+    const diff = val - (expected !== undefined ? expected : target);
     const pct  = Math.min(100, target ? val / target * 100 : 0);
     const met  = diff >= 0;
     const chip = met
       ? `<span style="background:#e8f7ee;color:#1a7f43;border-radius:20px;padding:2px 9px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${diff > 0 ? '+' + f(diff) + ' 小時' : '剛好達標'}</span>`
-      : `<span style="background:#fdecec;color:#c0392b;border-radius:20px;padding:2px 9px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${isMonth ? '本月' : '年度'}還差 ${f(-diff)} 小時</span>`;
+      : `<span style="background:#fdecec;color:#c0392b;border-radius:20px;padding:2px 9px;font-size:0.7rem;font-weight:700;white-space:nowrap;">${isMonth ? '本月' : '進度'}還差 ${f(-diff)} 小時</span>`;
     return `<div style="margin-bottom:12px;">
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;">
         <div style="font-size:0.74rem;color:var(--text-mid);font-weight:600;">${label}</div>
@@ -9029,13 +9029,14 @@ function _renderDashMyHours(t, y, mo) {
       <div style="display:flex;align-items:baseline;gap:4px;margin-bottom:6px;">
         <span style="font-size:1.5rem;font-weight:900;color:var(--text);font-family:'Noto Serif TC',serif;line-height:1;">${f(val)}</span>
         <span style="font-size:0.72rem;color:var(--text-light);">/ ${target} 小時</span>
+        ${note ? `<span style="margin-left:auto;font-size:0.64rem;color:var(--text-light);">${note}</span>` : ''}
       </div>
       <div style="height:6px;background:#f0f0f0;border-radius:3px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${met ? '#2ecc71' : 'var(--red)'};border-radius:3px;"></div></div>
     </div>`;
   };
   body.innerHTML =
     row('本月協勤', t.mCoop, MY_HOURS_MONTH_TARGET, true) +
-    row('年度協勤', t.yCoop, MY_HOURS_YEAR_TARGET, false) +
+    row('年度協勤', t.yCoop, MY_HOURS_YEAR_TARGET, false, MY_HOURS_MONTH_TARGET * mo, `到 ${mo} 月應累積 ${MY_HOURS_MONTH_TARGET * mo} 小時`) +
     `<div style="display:flex;align-items:center;justify-content:space-between;background:#f5f3ff;border-radius:10px;padding:9px 12px;margin-top:2px;">
       <div>
         <div style="font-size:0.72rem;font-weight:700;color:#7c3aed;">公差時數</div>
@@ -13014,7 +13015,7 @@ async function loadStats() {
       if (!mIdx) return;
       if (!monthlyMap[nm]) monthlyMap[nm] = { name: nm, title: '', months: Array(12).fill(0), coop: Array(12).fill(0), pub: Array(12).fill(0) };
       const h = parseFloat(r.hours)||0;
-      monthlyMap[nm].months[mIdx-1] += h; // 協勤+公差合計（達標判斷沿用原規則）
+      if (!_isPubDuty(r)) monthlyMap[nm].months[mIdx-1] += h; // 達標判斷只算協勤（公差另計）
       monthlyMap[nm][_isPubDuty(r) ? 'pub' : 'coop'][mIdx-1] += h;
     });
     members.filter(m => m.title !== '分隊承辦人').forEach(m => {
