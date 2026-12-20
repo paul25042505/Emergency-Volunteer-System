@@ -13,7 +13,10 @@ const DRY = process.env.DRY_RUN !== 'false';
 
   const snap = await db.collection('attendance').get();
   const docs = snap.docs.map(d => ({ ref: d.ref, id: d.id, data: d.data() }));
-  const isEmpty = d => !d.data.date && !d.data.memberName && !d.data.checkinTime;
+  // 注意：舊版（Google Sheets 匯入）紀錄使用中文欄位（日期、姓名、簽到時間…），不可視為空白
+  const LEGACY_KEYS = ['日期','姓名','簽到時間','簽退時間','協勤時數','類別'];
+  const isEmpty = d => !d.data.date && !d.data.memberName && !d.data.checkinTime
+    && !LEGACY_KEYS.some(k => d.data[k] !== undefined && d.data[k] !== null && d.data[k] !== '');
   const empties = docs.filter(isEmpty);
   const keep = docs.filter(d => !isEmpty(d));
   const ms = t => (t && typeof t.toMillis === 'function') ? t.toMillis() : 0;
