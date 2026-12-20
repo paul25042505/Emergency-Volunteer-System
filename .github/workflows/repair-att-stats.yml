@@ -1,0 +1,38 @@
+name: 打卡出勤次數與服務人次重算（一次性）
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/run/repair-att-stats.txt'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只預覽不寫入'
+        type: boolean
+        default: true
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin@12
+      - name: Repair
+        run: |
+          # 手動執行：依勾選；推送控制檔：內容為 write 才寫入，其餘一律只預覽
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            export DRY_RUN="${{ inputs.dry_run }}"
+          else
+            if grep -qx 'write' .github/run/repair-att-stats.txt; then export DRY_RUN=false; else export DRY_RUN=true; fi
+          fi
+          echo "DRY_RUN=$DRY_RUN"
+          node .github/scripts/repair-att-stats.js
