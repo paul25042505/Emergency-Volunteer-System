@@ -2017,8 +2017,8 @@ function _dlCSV(content, filename) {
               <label class="cb-item"><input type="checkbox" value="使用止血帶"> 使用止血帶</label>
               <label class="cb-item"><input type="checkbox" value="骨折固定"> 骨折固定</label>
               <label class="cb-item"><input type="checkbox" value="頸圈固定"> 頸圈固定</label>
-              <label class="cb-item"><input type="checkbox" value="拒絕送醫" onchange="this.closest('.cb-item')?.classList.toggle('checked',this.checked)"> 拒絕送醫</label>
-              <label class="cb-item"><input type="checkbox" value="空跑" onchange="autoZeroSvcIfNeeded(this,'serviceCount')"> 空跑</label>
+              <label class="cb-item"><input type="checkbox" value="拒絕送醫" onchange="onRefuseOrSkipToggle(this,'serviceCount')"> 拒絕送醫</label>
+              <label class="cb-item"><input type="checkbox" value="空跑" onchange="onRefuseOrSkipToggle(this,'serviceCount')"> 空跑</label>
             </div>
           </div>
           <div style="border-top:1px solid var(--border);padding-top:14px;">
@@ -10187,6 +10187,27 @@ function aeInitCanvas(canvasId) {
 }
 function aeGetSig(id){ const s=_aeCtxMap[id]; if(!s||!s.hasSig)return''; return _sigToJpeg(document.getElementById(id)); }
 // ── 服務人次按鈕選擇 ──
+// 「拒絕送醫」與「空跑」只能二擇一，勾選時跳出定義提醒
+//   拒絕送醫：已到現場、患者不送醫 → 列入出勤次數，服務人次照算
+//   空跑：尚未到現場、任務取消   → 不列入出勤次數與服務人次
+const _REFUSE_SKIP_MSG = {
+  '空跑': '【空跑】尚未到達現場，任務就取消。\n\n・不列入出勤次數與服務人次（服務人次會設為 0）\n・若已到現場、患者不送醫，請改選「拒絕送醫」\n\n確定是空跑嗎？',
+  '拒絕送醫': '【拒絕送醫】已到達現場，患者拒絕送醫。\n\n・列入出勤次數，服務人次照算\n・若還沒到現場任務就取消，請改選「空跑」\n\n確定是拒絕送醫嗎？',
+};
+function onRefuseOrSkipToggle(cb, targetId) {
+  const item = cb.closest('.cb-item');
+  if (cb.checked) {
+    if (!confirm(_REFUSE_SKIP_MSG[cb.value])) { cb.checked = false; item?.classList.remove('checked'); return; }
+    const other = cb.value === '空跑' ? '拒絕送醫' : '空跑';
+    const grid = cb.closest('.checkbox-grid') || document;
+    const o = grid.querySelector(`input[type="checkbox"][value="${other}"]`);
+    if (o && o.checked) { o.checked = false; o.closest('.cb-item')?.classList.remove('checked'); }
+    const cnt = document.getElementById(targetId);
+    if (cb.value === '空跑') setSvcBtnByVal(targetId, 0);
+    else if (cnt && !(parseInt(cnt.value) > 0)) setSvcBtnByVal(targetId, 1);
+  }
+  item?.classList.toggle('checked', cb.checked);
+}
 function autoZeroSvcIfNeeded(cb, targetId) {
   if (cb.checked) setSvcBtnByVal(targetId, 0);
   cb.closest('.cb-item')?.classList.toggle('checked', cb.checked);
@@ -10673,6 +10694,13 @@ function submitOutingForm() {
     }
   }
   if (checked.length === 0) { alert('請至少選擇一項服務內容'); return; }
+  {
+    const vals = checked.map(c => c.value);
+    const svcN = parseInt(document.getElementById('serviceCount')?.value) || 0;
+    if (vals.includes('空跑') && vals.includes('拒絕送醫')) { alert('「拒絕送醫」與「空跑」只能選一個：\n・已到現場、患者不送醫 → 拒絕送醫\n・尚未到現場、任務取消 → 空跑'); return; }
+    if (vals.includes('空跑') && svcN > 0) { alert('空跑不列入服務人次，請將服務人次改為 0。\n若已到現場、患者不送醫，請改選「拒絕送醫」。'); return; }
+    if (vals.includes('拒絕送醫') && svcN === 0) { alert('拒絕送醫已到現場，服務人次至少為 1。'); return; }
+  }
   if (!_unit)     { alert('請選擇分隊別'); return; }
   if (!_member)   { alert('請選擇協勤義消姓名'); return; }
   if (!hasSig)    { alert('請完成義消簽名'); return; }
@@ -14374,6 +14402,8 @@ async function adminEditOut(id) {
     });
   },50);
   adminEditSave=async()=>{
+    { const sv = document.getElementById('aeOSvc')?.value || '';
+      if (/空跑/.test(sv) && /拒絕送醫/.test(sv)) { alert('「拒絕送醫」與「空跑」只能選一個：\n・已到現場、患者不送醫 → 拒絕送醫\n・尚未到現場、任務取消 → 空跑'); return; } }
     if (!_confirmNotFutureTime(document.getElementById('aeODate')?.value, [['出動時間', document.getElementById('aeOOut')?.value], ['返隊時間', document.getElementById('aeOBack')?.value]])) return;
     try {
       const sigN=aeGetSig('aeOSigCanvas');
