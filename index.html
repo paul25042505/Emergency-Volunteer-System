@@ -1970,11 +1970,11 @@ function _dlCSV(content, filename) {
       <div style="background:white;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.07);overflow:hidden;margin-bottom:14px;">
         <div style="padding:10px 16px;background:#FFF5F5;border-bottom:1px solid rgba(224,49,49,0.1);display:flex;align-items:center;gap:8px;">
           <div style="width:22px;height:22px;border-radius:50%;background:var(--red);color:white;font-size:0.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">3</div>
-          <span style="font-size:0.88rem;font-weight:700;color:var(--text-dark);">案由</span>
+          <span style="font-size:0.88rem;font-weight:700;color:var(--text-dark);">案件類別</span>
         </div>
         <div style="padding:16px;display:flex;flex-direction:column;gap:14px;">
           <div>
-            <div style="font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">案由 <span style="color:var(--red);">*</span>（單選）<span style="font-size:0.7rem;font-weight:400;color:var(--text-light);">依值班台電腦救護派遣系統案由填寫</span>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:6px;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">案件類別 <span style="color:var(--red);">*</span>（單選）<span style="font-size:0.7rem;font-weight:400;color:var(--text-light);">依值班台電腦救護派遣系統案件類別填寫</span>
               <button type="button" onclick="showCaseTypeGuide()" style="display:inline-flex;align-items:center;gap:3px;background:#FFF0E6;color:#d35400;border:1px solid #ffd9b3;border-radius:20px;padding:2px 9px;font-size:0.68rem;font-weight:700;cursor:pointer;margin-left:auto;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> 對照表</button>
             </div>
             <div class="checkbox-grid" id="caseTypeGrid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));">
@@ -1984,7 +1984,7 @@ function _dlCSV(content, filename) {
           <div id="caseTypeOtherField" style="display:none;">
             <input type="hidden" id="isOtherCaseType" value="0">
             <div style="font-size:0.78rem;font-weight:600;color:var(--text-mid);margin-bottom:6px;">其他（請說明）<span style="color:var(--red);">*</span></div>
-            <input type="text" id="caseTypeOther" placeholder="請輸入案由" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:0.9rem;font-family:'Noto Sans TC',sans-serif;background:white;">
+            <input type="text" id="caseTypeOther" placeholder="請輸入案件類別" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:0.9rem;font-family:'Noto Sans TC',sans-serif;background:white;">
           </div>
         </div>
       </div>
@@ -2143,7 +2143,7 @@ function _dlCSV(content, filename) {
           <option value="臺中市大雅區">大雅區</option>
           <option value="臺中市北屯區">北屯區</option>
         </select>
-        <select id="qCaseType"><option value="">全部案由</option></select>
+        <select id="qCaseType"><option value="">全部案件類別</option></select>
       </div>
       <select id="qService">
         <option value="">全部服務項目</option>
@@ -2982,11 +2982,11 @@ function _dlCSV(content, filename) {
         </div>
         <div style="padding:12px 4px 10px;text-align:center;border-right:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
           <div style="font-size:1.75rem;font-weight:900;color:white;font-family:'Noto Serif TC',serif;line-height:1;flex:1;display:flex;align-items:center;" id="caseTypeNum">—</div>
-          <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.06em;margin-top:4px;">案由數</div>
+          <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.06em;margin-top:4px;">類別數</div>
         </div>
         <div style="padding:12px 4px 10px;text-align:center;border-right:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
           <div style="font-size:1.5rem;font-weight:900;color:#ffd580;font-family:'Noto Serif TC',serif;line-height:1.1;flex:1;display:flex;align-items:center;word-break:break-all;text-align:center;" id="caseTopType">—</div>
-          <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.06em;margin-top:4px;">最多案由</div>
+          <div style="font-size:0.57rem;color:rgba(255,255,255,0.6);letter-spacing:0.06em;margin-top:4px;">最多類別</div>
         </div>
         <div style="padding:12px 4px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:68px;">
           <div style="font-size:1.75rem;font-weight:900;color:#ffd580;font-family:'Noto Serif TC',serif;line-height:1;flex:1;display:flex;align-items:center;" id="caseTopCount">—</div>
@@ -2998,7 +2998,7 @@ function _dlCSV(content, filename) {
     <!-- Charts -->
     <div id="caseChartsArea" style="display:none;grid-template-columns:1fr;gap:12px;margin-bottom:16px;">
       <div style="background:white;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,0.06);">
-        <div style="font-family:'Noto Serif TC',serif;font-size:0.88rem;font-weight:700;color:var(--text);margin-bottom:10px;">案由分布</div>
+        <div style="font-family:'Noto Serif TC',serif;font-size:0.88rem;font-weight:700;color:var(--text);margin-bottom:10px;">案件類別分布</div>
         <div id="casePagePieChart"></div>
         <div id="casePageLegend" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:5px;font-size:0.72rem;"></div>
       </div>
@@ -3007,13 +3007,13 @@ function _dlCSV(content, filename) {
     <!-- Detail table -->
     <div id="caseDetailCard" style="display:none;background:white;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,0.06);overflow:hidden;margin-bottom:16px;">
       <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
-        <div style="font-family:'Noto Serif TC',serif;font-size:0.92rem;font-weight:700;color:var(--text);" id="caseDetailTitle">案由明細</div>
+        <div style="font-family:'Noto Serif TC',serif;font-size:0.92rem;font-weight:700;color:var(--text);" id="caseDetailTitle">案件類別明細</div>
       </div>
       <div style="overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;">
           <thead>
             <tr>
-              <th style="padding:10px 14px;background:#fafafa;text-align:left;font-size:0.75rem;color:var(--text-mid);border-bottom:1px solid var(--border);font-weight:600;">案由</th>
+              <th style="padding:10px 14px;background:#fafafa;text-align:left;font-size:0.75rem;color:var(--text-mid);border-bottom:1px solid var(--border);font-weight:600;">案件類別</th>
               <th style="padding:10px 14px;background:#fafafa;text-align:center;font-size:0.75rem;color:var(--text-mid);border-bottom:1px solid var(--border);font-weight:600;">案件數</th>
               <th style="padding:10px 14px;background:#fafafa;text-align:center;font-size:0.75rem;color:var(--text-mid);border-bottom:1px solid var(--border);font-weight:600;">佔比</th>
               <th style="padding:10px 14px;background:#fafafa;text-align:left;font-size:0.75rem;color:var(--text-mid);border-bottom:1px solid var(--border);font-weight:600;">佔比圖</th>
@@ -3473,14 +3473,14 @@ function _dlCSV(content, filename) {
       <div style="background:linear-gradient(135deg,#b84a1a 0%,#8b3a1a 100%);border-radius:16px;padding:16px 18px;margin-bottom:16px;display:flex;align-items:center;gap:12px;">
         <button onclick="adminShowSection('menu')" style="background:rgba(255,255,255,0.15);border:none;border-radius:8px;padding:6px 10px;color:white;cursor:pointer;font-size:0.82rem;font-family:'Noto Sans TC',sans-serif;white-space:nowrap;flex-shrink:0;">← 返回</button>
         <div style="flex:1;">
-          <div style="font-size:1rem;font-weight:700;color:white;">案由管理</div>
-          <div style="font-size:0.72rem;color:rgba(255,255,255,0.7);margin-top:1px;">新增／刪除案由</div>
+          <div style="font-size:1rem;font-weight:700;color:white;">案件類別管理</div>
+          <div style="font-size:0.72rem;color:rgba(255,255,255,0.7);margin-top:1px;">新增／刪除案件類別</div>
         </div>
         <button onclick="loadAdminCaseTypes()" style="background:rgba(255,255,255,0.15);border:none;border-radius:8px;padding:6px 10px;color:white;cursor:pointer;font-size:0.82rem;font-family:'Noto Sans TC',sans-serif;white-space:nowrap;flex-shrink:0;">重新整理</button>
       </div>
       <div style="background:white;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.07);padding:16px;margin-bottom:12px;">
         <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <input type="text" id="newCaseTypeInput" placeholder="輸入新案由" style="flex:1;">
+          <input type="text" id="newCaseTypeInput" placeholder="輸入新案件類別" style="flex:1;">
           <button onclick="addCaseType()" style="background:var(--red);color:white;border:none;border-radius:6px;padding:8px 18px;font-size:0.85rem;cursor:pointer;white-space:nowrap;font-family:'Noto Sans TC',sans-serif;">新增</button>
         </div>
         <div id="adminCaseTypeList"></div>
@@ -10487,7 +10487,7 @@ async function repairShowDetail(memberName, date, attDocId, opts = {}) {
         html += `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:0.78rem;">
           <thead><tr>
             <th style="${thS}">出勤時間</th>
-            <th style="${thS}">案由</th>
+            <th style="${thS}">案件類別</th>
             <th style="${thS}text-align:center;">服務人次</th>
             <th style="${thS}text-align:center;">計入</th>
             <th></th>
@@ -10542,7 +10542,7 @@ function rdEditOut(idx) {
   row.innerHTML = `<td colspan="5" style="padding:8px 4px;">
     <div style="display:grid;grid-template-columns:1fr 1fr 80px;gap:8px;margin-bottom:10px;">
       <div><div style="font-size:0.72rem;color:var(--text-mid);margin-bottom:4px;">出勤時間</div><input id="rdOut-t-${idx}"   value="${o.timeOut||''}"        style="${iS}" placeholder="HH:MM" inputmode="numeric"></div>
-      <div><div style="font-size:0.72rem;color:var(--text-mid);margin-bottom:4px;">案由</div><input     id="rdOut-ct-${idx}"  value="${o.caseType||''}"       style="${iS}"></div>
+      <div><div style="font-size:0.72rem;color:var(--text-mid);margin-bottom:4px;">案件類別</div><input     id="rdOut-ct-${idx}"  value="${o.caseType||''}"       style="${iS}"></div>
       <div><div style="font-size:0.72rem;color:var(--text-mid);margin-bottom:4px;">服務人次</div><input id="rdOut-svc-${idx}" value="${o.serviceCount??''}"   style="${iS}" type="number" min="0" inputmode="numeric" placeholder="—"></div>
     </div>
     <div style="display:flex;gap:10px;">
@@ -10652,11 +10652,11 @@ function drawSigToCanvas(canvasId, base64) {
 }
 
 function submitOutingForm() {
-  // 最優先：其他案由必填檢查（靠 hidden input 判斷，不靠動態 id）
+  // 最優先：其他案件類別必填檢查（靠 hidden input 判斷，不靠動態 id）
   if (document.getElementById('isOtherCaseType')?.value === '1') {
     const _otherInput = document.getElementById('caseTypeOther');
     if (!_otherInput || !_otherInput.value.trim()) {
-      alert('選擇「其他」時必須填寫實際案由，否則無法送出');
+      alert('選擇「其他」時必須填寫實際案件類別，否則無法送出');
       if (_otherInput) _otherInput.focus();
       return;
     }
@@ -10683,12 +10683,12 @@ function submitOutingForm() {
   if (!_confirmNotFutureTime(_date, [['出動時間', _timeOut], ['返隊時間', _timeBack]])) return;
   if (!_district) { alert('請選擇行政區'); return; }
   if (!_address)  { alert('請填入詳細地址'); return; }
-  if (!selectedCaseType) { alert('請選擇案由'); return; }
+  if (!selectedCaseType) { alert('請選擇案件類別'); return; }
   // 同步檢查（備用）
   if (document.getElementById('isOtherCaseType')?.value === '1') {
     const otherInput = document.getElementById('caseTypeOther');
     if (!otherInput || !otherInput.value.trim()) {
-      alert('選擇「其他」時必須填寫實際案由，否則無法送出');
+      alert('選擇「其他」時必須填寫實際案件類別，否則無法送出');
       otherInput && otherInput.focus();
       return;
     }
@@ -12590,7 +12590,7 @@ function _verifyMins(t1, t2) {
   return (h2*60+m2) - (h1*60+m1);
 }
 
-// 「空跑」可能填在案由(caseType)，也可能是服務內容(services)裡勾選的項目，兩者都要判斷
+// 「空跑」可能填在案件類別(caseType)，也可能是服務內容(services)裡勾選的項目，兩者都要判斷
 function _isSkipOuting(o) {
   if (o.caseType === '空跑') return true;
   const services = o.services || '';
@@ -13182,7 +13182,7 @@ function _statsSwipeDotSync() {
 
 
 let _caseStatsInited = false;
-let _caseStatsDocs = []; // 目前篩選條件下的協勤紀錄，供點擊案由查看明細用
+let _caseStatsDocs = []; // 目前篩選條件下的協勤紀錄，供點擊案件類別查看明細用
 async function initCaseStatsPage() {
   const now = new Date();
   const yr = now.getFullYear();
@@ -13328,7 +13328,7 @@ async function loadCaseStats() {
         </tr>`;
       }).join('');
     }
-    document.getElementById('caseDetailTitle').textContent = `${year}年${month}月 案由明細${filterUnit?' — '+filterUnit:''}`;
+    document.getElementById('caseDetailTitle').textContent = `${year}年${month}月 案件類別明細${filterUnit?' — '+filterUnit:''}`;
     document.getElementById('caseDetailCard').style.display = 'block';
   } catch(e) {
     showEmpty(_ic('warning',13), '載入失敗：' + (e.message||'請重新整理'));
@@ -14336,7 +14336,7 @@ async function loadAdminOuting() {
     table.style.cssText = 'width:100%;border-collapse:collapse;min-width:780px;';
     table.innerHTML = `<thead><tr>
       <th style="${ths2}">編號</th><th style="${ths2}">日期</th><th style="${ths2}">時間</th><th style="${ths2}">行政區</th>
-      <th style="${ths2}">地址</th><th style="${ths2}">姓名</th><th style="${ths2}">案由</th>
+      <th style="${ths2}">地址</th><th style="${ths2}">姓名</th><th style="${ths2}">案件類別</th>
       <th style="${ths2}">服務項目</th><th style="${ths2}">備註</th><th style="${ths2}">簽名</th><th style="${ths2}">操作</th>
     </tr></thead>`;
 
@@ -14376,7 +14376,7 @@ async function adminEditOut(id) {
   document.getElementById('adminEditSaveBtn').textContent='儲　存';
   document.getElementById('adminEditFields').innerHTML=`
     <div class="field"><label>日期</label><input type="date" id="aeODate" value="${doc.date||''}" style="width:100%;"></div>
-    <div class="field"><label>案由</label><input type="text" id="aeOCaseType" value="${doc.caseType||''}" style="width:100%;"></div>
+    <div class="field"><label>案件類別</label><input type="text" id="aeOCaseType" value="${doc.caseType||''}" style="width:100%;"></div>
     <div class="field"><label>出動時間</label><input type="time" id="aeOOut" value="${doc.timeOut||''}" lang="en-GB" style="width:100%;"></div>
     <div class="field"><label>返隊時間</label><input type="time" id="aeOBack" value="${doc.timeBack||''}" lang="en-GB" style="width:100%;"></div>
     <div class="field"><label>行政區</label><input type="text" id="aeODist" value="${doc.district||''}" style="width:100%;"></div>
@@ -14511,7 +14511,7 @@ function _buildAdminMenu() {
   const isAdmin = usr.isAdmin;
   const items = [
     { id:'adminSec-wl',         icon:'👤', label:'成員帳號',   sub:'帳號管理與權限設定', color:'#1565c0' },
-    { id:'adminSec-casetypes',  icon:'🏷', label:'案由管理',   sub:'新增／刪除案由',     color:'#8b3a1a' },
+    { id:'adminSec-casetypes',  icon:'🏷', label:'案件類別管理',   sub:'新增／刪除案件類別',     color:'#8b3a1a' },
     { id:'adminSec-announce',   icon:'📢', label:'訊息管理',   sub:'系統公告與推播訊息',  color:'#c0392b', adminOnly:true },
     { id:'adminSec-feedback',   icon:'💬', label:'意見回饋',   sub:'查看成員意見',       color:'#2e7d32' },
     { id:'adminSec-correction', icon:'📝', label:'修正申請',   sub:'審核資料修正',       color:'#4a148c' },
@@ -15146,7 +15146,7 @@ async function _trimLoginLog(maxCount) {
 // ════════════════════════════════════════
 // 用字串常值而非 COL_* 變數作為 key：避免引用到本檔案後段才宣告的 const（TDZ ReferenceError）
 const AUDIT_MODULE_LABEL = {
-  whitelist: '成員帳號', units: '分隊管理', caseTypes: '案由管理',
+  whitelist: '成員帳號', units: '分隊管理', caseTypes: '案件類別管理',
   trainingSchedule: '定訓行事曆', correctionRequests: '修正申請', changelogs: '版本紀錄',
   announcements: '公告', confirmTasks: '確認任務', tempPasswords: '臨時密碼',
   pushLogs: '推播控制台', pushSubscriptions: '推播裝置', rbacRoles: '角色與權限',
@@ -15238,7 +15238,7 @@ function resetAuditLog() {
 const PERMISSION_MODULES = [
   { key:'members',    label:'成員帳號' },
   { key:'units',      label:'分隊管理' },
-  { key:'casetypes',  label:'案由管理' },
+  { key:'casetypes',  label:'案件類別管理' },
   { key:'schedule',   label:'定訓行事曆' },
   { key:'correction', label:'修正申請' },
   { key:'announce',   label:'公告' },
@@ -18294,9 +18294,9 @@ const SYS_TIPS = [
     { icon:_ic('search',14), title:'簽名可以放大簽',     desc:'簽名區可以點全螢幕放大簽，手指較大或螢幕較小時更方便。' },
   ]},
   { cat:'協勤案件登錄', icon:_ic('ambulance',15), color:'#d35400', items:[
-    { icon:_ic('clipboard',14), title:'案由要對照值班台',   desc:'案由請依「值班台派遣系統」填寫，點案由旁的對照表按鈕快速核對。' },
-    { icon:_ic('barChart',14), title:'點案由可看明細',     desc:'到「案件統計」頁點任一筆案由列，可展開該類型的完整案件明細。' },
-    { icon:_ic('note',14), title:'其他案由記得寫備註', desc:'案由選「其他」時，記得在備註欄填清楚實際狀況，方便之後查詢統計。' },
+    { icon:_ic('clipboard',14), title:'案件類別要對照值班台',   desc:'案件類別請依「值班台派遣系統」填寫，點案件類別旁的對照表按鈕快速核對。' },
+    { icon:_ic('barChart',14), title:'點案件類別可看明細',     desc:'到「案件統計」頁點任一筆案件類別列，可展開該類型的完整案件明細。' },
+    { icon:_ic('note',14), title:'其他案件類別記得寫備註', desc:'案件類別選「其他」時，記得在備註欄填清楚實際狀況，方便之後查詢統計。' },
   ]},
   { cat:'排班與定訓', icon:_ic('calendar',15), color:'#2980b9', items:[
     { icon:_ic('checkCircle',14), title:'會議記得填寫出席回覆', desc:'收到定訓/會議通知時記得按「填寫出席回覆」選擇出席或請假，方便承辦人統計人數。' },
@@ -24720,7 +24720,7 @@ async function meetingDelete(id, title) {
 
 
 // ════════════════════════════════════════
-// 案由
+// 案件類別
 // ════════════════════════════════════════
 const DEFAULT_CASE_TYPES = ['路倒','急病','外傷','心臟病','呼吸困難','意識不清','車禍','燙傷'];
 let _caseTypesList = [];
@@ -24743,7 +24743,7 @@ async function loadCaseTypes() {
   }
 }
 
-// 值班台派遣系統「案件類別」對照本系統「案由」，提醒填寫人員依派遣單填寫正確案由
+// 值班台派遣系統的類別對照本系統「案件類別」，提醒填寫人員依派遣單填寫正確類別
 const CASE_TYPE_GUIDE = [
   { dispatch: '緊急救護_路倒',  local: '路倒',   color: '#2980b9' },
   { dispatch: '緊急救護_急病',  local: '急病',   color: '#c0392b' },
@@ -24762,12 +24762,12 @@ function showCaseTypeGuide() {
   overlay.innerHTML = `
     <div style="background:white;border-radius:20px 20px 0 0;width:100%;max-width:480px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 -8px 40px rgba(0,0,0,0.18);">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 20px 12px;border-bottom:1px solid var(--border);flex-shrink:0;">
-        <div style="font-size:1rem;font-weight:700;color:var(--text);font-family:'Noto Serif TC',serif;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> 案由對照表</div>
+        <div style="font-size:1rem;font-weight:700;color:var(--text);font-family:'Noto Serif TC',serif;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg> 案件類別對照表</div>
         <button onclick="document.getElementById('caseTypeGuideOverlay').remove()" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text-light);line-height:1;">✕</button>
       </div>
       <div style="overflow-y:auto;padding:14px 20px 28px;">
         <div style="background:#FFF5F5;border:1px solid #ffd9d9;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:0.78rem;color:#a83232;line-height:1.6;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 請依「值班台派遣單」上顯示的案件類別，對照下表選擇本系統的案由，勿憑印象填寫。
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 請依「值班台派遣單」上顯示的類別，對照下表選擇本系統的案件類別，勿憑印象填寫。
         </div>
         ${CASE_TYPE_GUIDE.map(g => `
           <div style="display:flex;align-items:center;gap:10px;padding:11px 12px;background:#f9f9f7;border-radius:12px;margin-bottom:8px;">
@@ -24835,7 +24835,7 @@ function renderCaseTypeGrid() {
   grid.appendChild(otherLbl);
 }
 
-// 查詢頁面的案由下拉
+// 查詢頁面的案件類別下拉
 function populateCaseTypeSelect() {
   const sel = document.getElementById('qCaseType');
   if (!sel) return;
@@ -24843,7 +24843,7 @@ function populateCaseTypeSelect() {
     _caseTypesList.map(ct => `<option value="${ct}">${ct}</option>`).join('');
 }
 
-// ── 後台案由管理 ──
+// ── 後台案件類別管理 ──
 async function loadAdminCaseTypes() {
   await loadCaseTypes();
   const el = document.getElementById('adminCaseTypeList');
@@ -24878,11 +24878,11 @@ async function _reloadCaseTypes() {
 async function addCaseType() {
   const inp = document.getElementById('newCaseTypeInput');
   const name = (inp?.value || '').trim();
-  if (!name) { _confirmModal('請輸入案由名稱', ()=>{}, '確定', '#333'); return; }
-  if (_caseTypesList.includes(name)) { _confirmModal('已有相同的案由', ()=>{}, '確定', '#333'); return; }
+  if (!name) { _confirmModal('請輸入案件類別名稱', ()=>{}, '確定', '#333'); return; }
+  if (_caseTypesList.includes(name)) { _confirmModal('已有相同的案件類別', ()=>{}, '確定', '#333'); return; }
   try {
     const newId = await fbAdd(COL_CASETYPES, { name, order: _caseTypesList.length });
-    _logAudit('create', COL_CASETYPES, { targetId: newId, summary: '新增案由「'+name+'」', after: { name } });
+    _logAudit('create', COL_CASETYPES, { targetId: newId, summary: '新增案件類別「'+name+'」', after: { name } });
     inp.value = '';
     await _reloadCaseTypes();
     await loadAdminCaseTypes();
@@ -24904,7 +24904,7 @@ async function deleteCaseType(name) {
         await Promise.all(toAdd.map((n, i) => fbAdd(COL_CASETYPES, { name: n, order: i })));
       } else {
         await fbDelete(COL_CASETYPES, doc.id);
-        _logAudit('delete', COL_CASETYPES, { targetId: doc.id, summary: '刪除案由「'+name+'」' });
+        _logAudit('delete', COL_CASETYPES, { targetId: doc.id, summary: '刪除案件類別「'+name+'」' });
       }
       await _reloadCaseTypes();
       await loadAdminCaseTypes();
@@ -24914,7 +24914,7 @@ async function deleteCaseType(name) {
 
 
 // ════════════════════════════════════════
-// 案由統計圖表
+// 案件類別統計圖表
 // ════════════════════════════════════════
 let _pieChart = null, _barChart = null, _unitChart = null;
 
@@ -25886,7 +25886,7 @@ async function loadAdminCorrections() {
       dutyType: '類別', memberName: '義消姓名',
       timeOut: '出勤時間', timeBack: '返勤時間',
       date: '日期', district: '行政區', address: '地址',
-      caseType: '案由', services: '服務項目', serviceCount: '服務人次', note: '備註',
+      caseType: '案件類別', services: '服務項目', serviceCount: '服務人次', note: '備註',
       checkinSig: '簽到簽名', checkoutSig: '簽退簽名', signature: '義消簽名',
     };
 
@@ -26199,7 +26199,7 @@ function renderMyCorrections() {
     dutyType: '類別', memberName: '義消姓名',
     timeOut: '出勤時間', timeBack: '返勤時間',
     date: '日期', district: '行政區', address: '地址',
-    caseType: '案由', services: '服務項目', serviceCount: '服務人次', note: '備註',
+    caseType: '案件類別', services: '服務項目', serviceCount: '服務人次', note: '備註',
     checkinSig: '簽到簽名', checkoutSig: '簽退簽名', signature: '義消簽名',
   };
 
@@ -29236,7 +29236,7 @@ function showTempPassErr(msg) {
         <input type="text" id="corrAddress" placeholder="出勤地址" oninput="markCorrChanged(this,'corrAddress')">
       </div>
       <div class="field">
-        <label>案由</label>
+        <label>案件類別</label>
         <input type="text" id="corrCaseType" placeholder="案件類別" oninput="markCorrChanged(this,'corrCaseType')">
       </div>
       <div class="field">
