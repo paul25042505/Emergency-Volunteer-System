@@ -1,4 +1,4 @@
-// 一次性：依備勤時間重算打卡紀錄的出勤次數與服務人次（與系統「資料修復」相同邏輯：排除空跑、案件未填服務人次時保留原值）
+// 一次性：依備勤時間重算打卡紀錄的出勤次數與服務人次（與系統「資料修復」相同邏輯：空跑算次數不算人次、案件未填服務人次時保留原值）
 // DRY_RUN=true（預設）只列出差異，不寫入。
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -13,18 +13,18 @@ const RESTORE = {
   DZ8SLb9IsBGXfiyukMjp: { label: '2026-04-14 張靜如（舊格式轉入，無簽到時間）', count: 0, service: 2 },
 };
 
-const isSkip = o => o.caseType === '空跑' || (typeof o.services === 'string' ? o.services.split('、') : (o.services || [])).includes('空跑');
+const isSkip = o => (typeof o.services === 'string' ? o.services.split('、') : (o.services || [])).includes('空跑');
 const blank = v => v === undefined || v === null || v === '';
 function calc(a, outs) {
   const cin = a.checkinTime || '', cout = a.checkoutTime || '';
   const valid = outs.filter(o => {
-    if (isSkip(o)) return false;
     const t = o.timeOut || '';
     if (!cin || !t) return true;
     return cout ? (t >= cin && t <= cout) : t >= cin;
   });
-  const unknown = valid.some(o => blank(o.serviceCount));
-  const sum = valid.reduce((s, o) => s + (parseInt(o.serviceCount) || 0), 0);
+  // 空跑算出勤次數、服務人次為 0；案件類別不影響
+  const unknown = valid.some(o => !isSkip(o) && blank(o.serviceCount));
+  const sum = valid.reduce((s, o) => s + (isSkip(o) ? 0 : (parseInt(o.serviceCount) || 0)), 0);
   return { count: valid.length, service: (unknown && !blank(a.service)) ? (Number(a.service) || 0) : sum };
 }
 

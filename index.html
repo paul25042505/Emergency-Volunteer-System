@@ -3924,7 +3924,7 @@ function _dlCSV(content, filename) {
         <div style="flex:1;"><div style="font-size:1rem;font-weight:700;color:white;">資料修復工具</div><div style="font-size:0.72rem;color:rgba(255,255,255,0.7);margin-top:1px;">修復服務人次</div></div>
       </div>
       <div style="background:white;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,0.07);padding:16px;margin-bottom:12px;">
-        <div style="font-size:0.82rem;color:var(--text-mid);margin-bottom:14px;line-height:1.7;">依備勤時間區間重新計算簽退<strong>服務人次</strong>（排除空跑案件，只計算備勤時段內的出勤）。<br><span style="color:var(--red);font-weight:600;">適用於：歷史資料匯入後或大量編輯後的資料不一致。</span></div>
+        <div style="font-size:0.82rem;color:var(--text-mid);margin-bottom:14px;line-height:1.7;">依備勤時間區間重新計算簽退<strong>服務人次</strong>（只計算備勤時段內的出勤；空跑算出勤次數、服務人次為 0）。<br><span style="color:var(--red);font-weight:600;">適用於：歷史資料匯入後或大量編輯後的資料不一致。</span></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
           <label style="font-size:0.82rem;color:var(--text-mid);">日期區間</label>
           <input type="date" id="repairDateFrom" style="border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:0.82rem;">
@@ -10191,7 +10191,7 @@ function aeGetSig(id){ const s=_aeCtxMap[id]; if(!s||!s.hasSig)return''; return 
 //   拒絕送醫：已到現場、患者不送醫 → 列入出勤次數，服務人次照算
 //   空跑：尚未到現場、任務取消   → 不列入出勤次數與服務人次
 const _REFUSE_SKIP_MSG = {
-  '空跑': '【空跑】尚未到達現場，任務就取消。\n\n・不列入出勤次數與服務人次（服務人次會設為 0）\n・若已到現場、患者不送醫，請改選「拒絕送醫」\n\n確定是空跑嗎？',
+  '空跑': '【空跑】尚未到達現場，任務就取消。\n\n・列入出勤次數，服務人次為 0\n・若已到現場、患者不送醫，請改選「拒絕送醫」\n\n確定是空跑嗎？',
   '拒絕送醫': '【拒絕送醫】已到達現場，患者拒絕送醫。\n\n・列入出勤次數，服務人次照算\n・若還沒到現場任務就取消，請改選「空跑」\n\n確定是拒絕送醫嗎？',
 };
 function onRefuseOrSkipToggle(cb, targetId) {
@@ -10213,12 +10213,12 @@ function autoZeroSvcIfNeeded(cb, targetId) {
   cb.closest('.cb-item')?.classList.toggle('checked', cb.checked);
 }
 
-// 依備勤時間區間計算出勤次數與服務人次（排除空跑、只算備勤時段內的案件）
+// 依備勤時間區間計算出勤次數與服務人次（只算備勤時段內的案件）
+// 規則：只要有出勤就算出勤次數（空跑也算）；空跑的服務人次一律為 0。案件類別不影響計算。
 function calcAttStats(attDoc, outDocs) {
   const cin  = attDoc.checkinTime  || '';
   const cout = attDoc.checkoutTime || '';
   const valid = outDocs.filter(o => {
-    if (_isSkipOuting(o)) return false;
     if (!cin) return true;
     const t = o.timeOut || '';
     if (!t) return true;
@@ -10226,8 +10226,8 @@ function calcAttStats(attDoc, outDocs) {
     return t >= cin && t <= cout;
   });
   // 早期（約 2026/3–4 月）的案件沒有填「服務人次」欄位：此時無法重算，保留打卡紀錄原本的服務人次，避免被清成 0
-  const svcUnknown = valid.some(o => o.serviceCount === undefined || o.serviceCount === null || o.serviceCount === '');
-  const sum = valid.reduce((s, o) => s + (parseInt(o.serviceCount) || 0), 0);
+  const svcUnknown = valid.some(o => !_isSkipOuting(o) && (o.serviceCount === undefined || o.serviceCount === null || o.serviceCount === ''));
+  const sum = valid.reduce((s, o) => s + (_isSkipOuting(o) ? 0 : (parseInt(o.serviceCount) || 0)), 0);
   return {
     count:   valid.length,
     service: (svcUnknown && attDoc.service !== undefined && attDoc.service !== null && attDoc.service !== '') ? (Number(attDoc.service) || 0) : sum,
@@ -10391,9 +10391,9 @@ async function repairShowDetail(memberName, date, attDocId, opts = {}) {
 
     // classify each outing
     outSorted.forEach(o => {
-      if (_isSkipOuting(o)) { o._cls = 'skip'; return; }
       const t = o.timeOut||'';
       o._cls = (!cin || !t || (cout ? (t>=cin && t<=cout) : t>=cin)) ? 'in' : 'out';
+      if (o._cls === 'in' && _isSkipOuting(o)) o._cls = 'skip'; // 空跑：算次數、人次 0
     });
 
     const eBtnS = 'background:none;border:1px solid #ccc;border-radius:4px;padding:2px 7px;cursor:pointer;font-size:0.72rem;font-family:"Noto Sans TC",sans-serif;color:#555;white-space:nowrap;';
@@ -10402,7 +10402,7 @@ async function repairShowDetail(memberName, date, attDocId, opts = {}) {
     const outRowHtml = o => {
       const isSkip = o._cls === 'skip';
       const badge = isSkip
-        ? '<span style="background:#e9ecef;color:#6c757d;font-size:0.7rem;padding:1px 6px;border-radius:4px;white-space:nowrap;">⛔ 空跑</span>'
+        ? '<span style="background:#e9ecef;color:#6c757d;font-size:0.7rem;padding:1px 6px;border-radius:4px;white-space:nowrap;">✓ 計入・空跑 0 人</span>'
         : o._cls === 'in'
           ? '<span style="background:#d4edda;color:#1a6b35;font-size:0.7rem;padding:1px 6px;border-radius:4px;">✓ 計入</span>'
           : '<span style="background:#f8d7da;color:#b94a3a;font-size:0.7rem;padding:1px 6px;border-radius:4px;white-space:nowrap;">✗ 時段外</span>';
@@ -10697,9 +10697,8 @@ function submitOutingForm() {
   {
     const vals = checked.map(c => c.value);
     const svcN = parseInt(document.getElementById('serviceCount')?.value) || 0;
-    if (caseTypeVal === '空跑' && vals.includes('拒絕送醫')) { alert('案件類別是「空跑」，服務內容不能勾「拒絕送醫」：\n・已到現場、患者不送醫 → 案件類別選實際狀況（如急病），服務內容勾「拒絕送醫」\n・尚未到現場、任務取消 → 空跑'); return; }
     if (vals.includes('空跑') && vals.includes('拒絕送醫')) { alert('「拒絕送醫」與「空跑」只能選一個：\n・已到現場、患者不送醫 → 拒絕送醫\n・尚未到現場、任務取消 → 空跑'); return; }
-    if (vals.includes('空跑') && svcN > 0) { alert('空跑不列入服務人次，請將服務人次改為 0。\n若已到現場、患者不送醫，請改選「拒絕送醫」。'); return; }
+    if (vals.includes('空跑') && svcN > 0) { alert('空跑的服務人次為 0，請將服務人次改為 0。\n若已到現場、患者不送醫，請改選「拒絕送醫」。'); return; }
     if (vals.includes('拒絕送醫') && svcN === 0) { alert('拒絕送醫已到現場，服務人次至少為 1。'); return; }
   }
   if (!_unit)     { alert('請選擇分隊別'); return; }
@@ -11627,14 +11626,13 @@ async function loadTodayCount(memberName) {
     if (seq !== _loadTodayCountSeq) return; // 期間已有更新的呼叫，捨棄這次（較舊）的結果
     const matched = docs.filter(r => {
       if ((r.memberName||'') !== memberName) return false;
-      if (_isSkipOuting(r)) return false; // 空跑不列入出勤次數及服務人次
       const recOutMins  = r.timeOut  ? toMins(r.timeOut)  : null;
       const recBackMins = r.timeBack ? toMins(r.timeBack) : recOutMins;
       if (recOutMins === null) return false;
       return recOutMins >= inMins && (recBackMins||recOutMins) <= outMins;
     });
     document.getElementById('attCount').value   = matched.length;
-    document.getElementById('attService').value = matched.reduce((s, r) => s + (parseInt(r.serviceCount) || 0), 0);
+    document.getElementById('attService').value = matched.reduce((s, r) => s + (_isSkipOuting(r) ? 0 : (parseInt(r.serviceCount) || 0)), 0); // 空跑算次數、不算人次
     _attStatSync();
     _renderCountBreakdown(document.getElementById('attCountField')?.parentElement, docs, memberName, inMins, outMins);
   } catch(e) {
@@ -12594,9 +12592,8 @@ function _verifyMins(t1, t2) {
   return (h2*60+m2) - (h1*60+m1);
 }
 
-// 「空跑」可能填在案件類別(caseType)，也可能是服務內容(services)裡勾選的項目，兩者都要判斷
+// 是否為空跑：只看服務內容(services)有沒有勾「空跑」，案件類別(caseType)寫什麼都不管
 function _isSkipOuting(o) {
-  if (o.caseType === '空跑') return true;
   const services = o.services || '';
   return (typeof services === 'string' ? services.split('、') : services).includes('空跑');
 }
@@ -12627,7 +12624,7 @@ function _verifyGroupCardHTML(g) {
         const om = _verifyMins(o.timeOut, o.timeBack);
         const isSkip = _isSkipOuting(o);
         const caseInfo = [o.caseId?'#'+_fmtCaseId(o.caseId):'', o.caseType==='空跑'?'':o.caseType, o.district].filter(Boolean).join('・');
-        const skipNote = isSkip ? '<div style="font-size:0.62rem;color:#6c757d;margin-top:2px;">'+_ic('ban',10)+' 空跑不列入次數及費用計算（依「臺中市政府消防局義消協勤時數次數及費用請領規定」第四點第三項）</div>' : '';
+        const skipNote = isSkip ? '<div style="font-size:0.62rem;color:#6c757d;margin-top:2px;">'+_ic('ban',10)+' 空跑列入出勤次數，不列入服務人次及費用計算</div>' : '';
         return `<div id="orow-${o.id}" style="border-top:1px solid #f0f0f0;padding:6px 0;${isSkip?'background:#f5f5f5;':''}">
           <div style="display:flex;align-items:center;">
             <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
@@ -24184,8 +24181,8 @@ function _renderCountBreakdown(gridEl, docs, memberName, inMins, outMins) {
   box.innerHTML = `<div style="font-weight:600;margin-bottom:4px;">今日案件（簽到 ${fmtH(inMins)} ～ 簽退 ${fmtH(outMins)}）</div>` + mine.map(r => {
     const o = toM(r.timeOut), b = r.timeBack ? toM(r.timeBack) : o;
     let st, col;
-    if (_isSkipOuting(r)) { st = '空跑不計'; col = '#6c757d'; }
-    else if (!(o >= inMins && b <= outMins)) { st = '不在簽到簽退時間內'; col = '#b7791f'; }
+    if (!(o >= inMins && b <= outMins)) { st = '不在簽到簽退時間內'; col = '#b7791f'; }
+    else if (_isSkipOuting(r)) { st = '計入・空跑 0 人'; col = '#16A34A'; }
     else { st = `計入・${parseInt(r.serviceCount) || 0} 人`; col = '#16A34A'; }
     const id = r.caseId ? '#' + _fmtCaseId(r.caseId) + ' ' : '';
     return `<div style="display:flex;justify-content:space-between;gap:8px;"><span>${id}${r.timeOut}～${r.timeBack || '?'} ${r.caseType || ''}</span><span style="color:${col};font-weight:600;white-space:nowrap;">${st}</span></div>`;
@@ -24218,14 +24215,13 @@ async function easyLoadCount() {
     const docs = await fbQuery(COL_OUTING, [['date','==',date]]);
     const matched = docs.filter(r => {
       if ((r.memberName||'') !== memberName) return false;
-      if (_isSkipOuting(r)) return false; // 空跑不列入出勤次數及服務人次
       const recOut  = r.timeOut  ? toMins(r.timeOut)  : null;
       const recBack = r.timeBack ? toMins(r.timeBack) : recOut;
       if (recOut === null) return false;
       return recOut >= inMins && (recBack||recOut) <= outMins;
     });
     if (cntEl) cntEl.textContent = String(matched.length);
-    if (svcEl) svcEl.textContent = String(matched.reduce((s,r) => s + (parseInt(r.serviceCount)||0), 0));
+    if (svcEl) svcEl.textContent = String(matched.reduce((s,r) => s + (_isSkipOuting(r) ? 0 : (parseInt(r.serviceCount)||0)), 0)); // 空跑算次數、不算人次
     _renderCountBreakdown(document.getElementById('easyCountGrid'), docs, memberName, inMins, outMins);
   } catch(e) {
     if (cntEl) cntEl.textContent = '0';
