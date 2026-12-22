@@ -10739,6 +10739,8 @@ function submitOutingForm() {
     document.getElementById('date').value = new Date().toLocaleDateString('sv');
     document.querySelectorAll('.cb-item').forEach(el => el.classList.remove('checked'));
     updateMemberSelect();
+    _applyFormDefaultMember();          // 連續登錄：分隊、姓名重新帶入登入者
+    setSvcBtnByVal('serviceCount', 1);  // 服務人次按鈕狀態與預設值 1 同步
   })
   .catch(() => alert('送出失敗，請檢查網路連線後再試。'))
   .finally(() => { btn.textContent = '送　出　紀　錄'; btn.disabled = false; });
@@ -23937,21 +23939,29 @@ async function initFormPage() {
       unitSel.innerHTML = '<option value="' + _userUnit + '">' + _userUnit + '</option>';
       unitSel.disabled = true;
     }
-    if (_userUnit) {
-      unitSel.value = _userUnit;
-      filterFormMembers();
-      // 預設選登入者（memberName → name → members 陣列比對）
-      const _memberSel = document.getElementById('memberSelect');
-      const _myName = (usr.memberName || usr.name || '').trim();
-      if (_memberSel && _myName) {
+    _applyFormDefaultMember();
+  }
+}
+
+// 分隊、姓名預設帶入登入者（初次進入頁面、送出後清空表單時都會呼叫）
+function _applyFormDefaultMember() {
+  const unitSel = document.getElementById('formUnitSel');
+  if (!unitSel) return;
+  const usr = JSON.parse(sessionStorage.getItem('rescue_user') || '{}');
+  const _userUnit = usr.unit || '';
+  if (!_userUnit) { filterFormMembers(); return; }
+  unitSel.value = _userUnit;
+  filterFormMembers();
+  // 預設選登入者（memberName → name → members 陣列比對）
+  const _memberSel = document.getElementById('memberSelect');
+  const _myName = (usr.memberName || usr.name || '').trim();
+  if (_memberSel && _myName) {
+    _memberSel.value = _myName;
+    if (!_memberSel.value) {
+      setTimeout(() => {
+        filterFormMembers();
         _memberSel.value = _myName;
-        if (!_memberSel.value) {
-          setTimeout(() => {
-            filterFormMembers();
-            _memberSel.value = _myName;
-          }, 400);
-        }
-      }
+      }, 400);
     }
   }
 }
