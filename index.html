@@ -10697,6 +10697,7 @@ function submitOutingForm() {
   {
     const vals = checked.map(c => c.value);
     const svcN = parseInt(document.getElementById('serviceCount')?.value) || 0;
+    if (caseTypeVal === '空跑' && vals.includes('拒絕送醫')) { alert('案件類別是「空跑」，服務內容不能勾「拒絕送醫」：\n・已到現場、患者不送醫 → 案件類別選實際狀況（如急病），服務內容勾「拒絕送醫」\n・尚未到現場、任務取消 → 空跑'); return; }
     if (vals.includes('空跑') && vals.includes('拒絕送醫')) { alert('「拒絕送醫」與「空跑」只能選一個：\n・已到現場、患者不送醫 → 拒絕送醫\n・尚未到現場、任務取消 → 空跑'); return; }
     if (vals.includes('空跑') && svcN > 0) { alert('空跑不列入服務人次，請將服務人次改為 0。\n若已到現場、患者不送醫，請改選「拒絕送醫」。'); return; }
     if (vals.includes('拒絕送醫') && svcN === 0) { alert('拒絕送醫已到現場，服務人次至少為 1。'); return; }
@@ -11635,6 +11636,7 @@ async function loadTodayCount(memberName) {
     document.getElementById('attCount').value   = matched.length;
     document.getElementById('attService').value = matched.reduce((s, r) => s + (parseInt(r.serviceCount) || 0), 0);
     _attStatSync();
+    _renderCountBreakdown(document.getElementById('attCountField')?.parentElement, docs, memberName, inMins, outMins);
   } catch(e) {
     if (seq !== _loadTodayCountSeq) return;
     document.getElementById('attCount').value   = 0;
@@ -24164,6 +24166,32 @@ function easyAutoCalcHours() {
   easyLoadCount();
 }
 
+// 簽退畫面：列出當天每件案件是否計入出勤次數／服務人次，讓成員看得懂數字怎麼來的
+function _renderCountBreakdown(gridEl, docs, memberName, inMins, outMins) {
+  if (!gridEl) return;
+  let box = gridEl.nextElementSibling;
+  if (!box || !box.classList.contains('cnt-breakdown')) {
+    box = document.createElement('div');
+    box.className = 'cnt-breakdown';
+    box.style.cssText = 'margin-top:8px;background:#fafafa;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:0.72rem;line-height:1.55;color:var(--text-mid);';
+    gridEl.parentNode.insertBefore(box, gridEl.nextSibling);
+  }
+  const toM = t => { const [h, m] = (t || '').split(':').map(Number); return h * 60 + m; };
+  const mine = (docs || []).filter(r => (r.memberName || '') === memberName && r.timeOut)
+    .sort((a, b) => (a.timeOut || '').localeCompare(b.timeOut || ''));
+  if (!mine.length) { box.innerHTML = '今天沒有你的協勤案件紀錄'; return; }
+  const fmtH = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  box.innerHTML = `<div style="font-weight:600;margin-bottom:4px;">今日案件（簽到 ${fmtH(inMins)} ～ 簽退 ${fmtH(outMins)}）</div>` + mine.map(r => {
+    const o = toM(r.timeOut), b = r.timeBack ? toM(r.timeBack) : o;
+    let st, col;
+    if (_isSkipOuting(r)) { st = '空跑不計'; col = '#6c757d'; }
+    else if (!(o >= inMins && b <= outMins)) { st = '不在簽到簽退時間內'; col = '#b7791f'; }
+    else { st = `計入・${parseInt(r.serviceCount) || 0} 人`; col = '#16A34A'; }
+    const id = r.caseId ? '#' + _fmtCaseId(r.caseId) + ' ' : '';
+    return `<div style="display:flex;justify-content:space-between;gap:8px;"><span>${id}${r.timeOut}～${r.timeBack || '?'} ${r.caseType || ''}</span><span style="color:${col};font-weight:600;white-space:nowrap;">${st}</span></div>`;
+  }).join('');
+}
+
 async function easyLoadCount() {
   const session = attSessions[_easyCheckoutTarget];
   if (!session) return;
@@ -24198,6 +24226,7 @@ async function easyLoadCount() {
     });
     if (cntEl) cntEl.textContent = String(matched.length);
     if (svcEl) svcEl.textContent = String(matched.reduce((s,r) => s + (parseInt(r.serviceCount)||0), 0));
+    _renderCountBreakdown(document.getElementById('easyCountGrid'), docs, memberName, inMins, outMins);
   } catch(e) {
     if (cntEl) cntEl.textContent = '0';
     if (svcEl) svcEl.textContent = '0';
